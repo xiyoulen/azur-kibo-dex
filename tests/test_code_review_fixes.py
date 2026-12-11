@@ -751,6 +751,29 @@ class CodeReviewFixTests(unittest.TestCase):
         self.assertEqual(bot2._enter_ridu_from_commissions(c1), (ScreenState.RIDU_HUB, h2))
         bot2.ctrl.click_ref.assert_called_once_with(1200, 790, jitter=False, post_delay=0.65, box_w=180, box_h=170)
 
+    def test_overworld_hud_fallback_works_when_team_hotkey_rebound_and_esc_buttons_locate_dynamically(self):
+        # 1. 改过编队快捷键导致 L 徽章分数极低 (0.10) 时，右下角大世界 HUD 兜底仍应识别为 OVERWORLD
+        ve = VisionEngine.__new__(VisionEngine)
+        ve.ocr = object()
+        ve.match_ui_template = Mock(return_value=(0.10, None))
+        ve.ocr_roi = Mock(return_value=[(2400, 960, "骑乘", 0.92, []), (2400, 1020, "动作表情", 0.91, [])])
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        self.assertEqual(ve.detect_screen_state(frame), ScreenState.OVERWORLD)
+
+        # 2. Esc 菜单按钮位置偏移时优先点击模板匹配中心点，失配则回退默认坐标
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.vision = Mock()
+        bot.vision.match_ui_template.return_value = (0.88, (1520, 1295))
+        self.assertEqual(
+            bot._locate_esc_menu_button(frame, "esc_menu_dex_btn", (800, 1180, 2450, 1420), (1790, 1297)),
+            (1520, 1295),
+        )
+        bot.vision.match_ui_template.return_value = (0.40, (999, 999))
+        self.assertEqual(
+            bot._locate_esc_menu_button(frame, "esc_menu_dex_btn", (800, 1180, 2450, 1420), (1790, 1297)),
+            (1790, 1297),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

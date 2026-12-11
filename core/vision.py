@@ -287,8 +287,8 @@ class VisionEngine:
                 return ScreenState.DEX_GRID
 
         # 主菜单与大世界 HUD。
-        sc_esc_comm, _ = self.match_ui_template(frame, "esc_menu_commission_btn", (2080, 1070, 2430, 1230))
-        sc_esc_dex, _ = self.match_ui_template(frame, "esc_menu_dex_btn", (1690, 1240, 1900, 1390))
+        sc_esc_comm, _ = self.match_ui_template(frame, "esc_menu_commission_btn", (1400, 960, 2500, 1340))
+        sc_esc_dex, _ = self.match_ui_template(frame, "esc_menu_dex_btn", (800, 1180, 2450, 1420))
         sc_esc_top, _ = self.match_ui_template(frame, "esc_menu_top_icons", (560, 65, 800, 160))
         if sc_esc_comm > 0.70 or sc_esc_dex > 0.72 or sc_esc_top > 0.76:
             return ScreenState.ESC_MENU
@@ -359,9 +359,9 @@ class VisionEngine:
                 return ScreenState.RIDU_HUB
             return ScreenState.STAGE_CARDS
 
-        # 兜底：大世界右上角“L 编队”背后遇到高饱和发光背景（如紫色荧光树）时模板分可能降到 0.55~0.65，
+        # 兜底：大世界右上角“L 编队”在玩家改过编队快捷键或遇到高饱和发光背景（如紫色荧光树）时模板分可能很低，
         # 通过右下角大世界专属快捷提示栏（骑乘 / 星结奇波 / 动作表情 / 唤回奇波 / 退出骑乘）兜底识别。
-        if sc_ow >= 0.35 and getattr(self, "ocr", None) is not None:
+        if getattr(self, "ocr", None) is not None:
             hud_items = self.ocr_roi(frame, (2200, 820, 2550, 1140))
             hud_text = "".join(t for _, _, t, sc, _ in hud_items if sc >= 0.65)
             hud_hits = sum(

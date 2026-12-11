@@ -468,7 +468,10 @@ class AzurKiboBot:
         logger.info("打开星临图志列表。")
         st_now, frame = self._run_one_way_transition(
             frame, ScreenState.ESC_MENU, {ScreenState.DEX_GRID},
-            lambda _: self.ctrl.click_ref(1790, 1297, jitter=False, post_delay=0.30),
+            lambda current: self.ctrl.click_ref(
+                *self._locate_esc_menu_button(current, "esc_menu_dex_btn", (800, 1180, 2450, 1420), (1790, 1297)),
+                jitter=False, post_delay=0.30,
+            ),
             timeout=PAGE_TRANSITION_TIMEOUT,
         )
         if st_now != ScreenState.DEX_GRID:
@@ -2224,7 +2227,10 @@ class AzurKiboBot:
 
         st, frame = self._run_one_way_transition(
             frame, ScreenState.ESC_MENU, {ScreenState.COMMISSION_PAGE},
-            lambda _: self.ctrl.click_ref(2262, 1145, post_delay=0.65, box_w=160, box_h=46),
+            lambda current: self.ctrl.click_ref(
+                *self._locate_esc_menu_button(current, "esc_menu_commission_btn", (1400, 960, 2500, 1340), (2262, 1145)),
+                post_delay=0.65, box_w=160, box_h=46,
+            ),
             timeout=PAGE_TRANSITION_TIMEOUT,
         )
         if st != ScreenState.COMMISSION_PAGE:
@@ -2249,7 +2255,7 @@ class AzurKiboBot:
             raise RuntimeError(f"未能打开「{DUNGEON_STAGE}」，请检查该关卡是否已解锁或当前开放。")
 
         def locate_stage(current: np.ndarray) -> tuple[int, int] | None:
-            for cx, cy, txt, _, _ in self.vision.ocr_roi(current, (250, 500, 1200, 1180)):
+            for cx, cy, txt, _, _ in self.vision.ocr_roi(current, (120, 420, 2440, 1240)):
                 if self._is_target_stage_title(txt):
                     return cx, cy - 220
             return None
@@ -2314,6 +2320,21 @@ class AzurKiboBot:
         )
         if state is None:
             raise RuntimeError("点击开始挑战后未能确认进入副本。")
+
+    def _locate_esc_menu_button(
+        self,
+        frame: np.ndarray,
+        template_name: str,
+        roi: tuple[int, int, int, int],
+        fallback: tuple[int, int],
+    ) -> tuple[int, int]:
+        try:
+            score, point = self.vision.match_ui_template(frame, template_name, roi)
+            if isinstance(score, (int, float)) and score >= 0.72 and point is not None:
+                return int(point[0]), int(point[1])
+        except Exception:
+            pass
+        return fallback
 
     def _open_fixed_dungeon_branch(self) -> tuple[Optional[ScreenState], np.ndarray]:
         # 日渡尘影标题会先于副本卡片和点击区域就位。
