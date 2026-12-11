@@ -1,0 +1,25 @@
+# Python 字节码与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# 构建产物
+build/
+dist/
+
+# 运行态用户数据（含个人配置、图鉴进度、日志、缓存与 WebView 数据）
+user_data/
+用户数据/
+logs/
+config.json
+data/dex_status*.json
+assets/pixel_sprites/auto_dex/
+
+# 本地大体积录屏与本机快捷方式
+*.mp4
+*.lnk

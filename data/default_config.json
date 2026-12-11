@@ -1,0 +1,23 @@
+{
+  "window_titles": ["蓝色星原：旅谣", "蓝色星原", "AzurPromilia", "Azur Promilia"],
+  "team_preset_number": 10,
+  "team_preset_name": "第十小队",
+  "target_skill_casts": 50,
+  "show_progress_overlay": true,
+  "kibo_box_start": null,
+  "kibo_box_end": null,
+  "max_kibo_boxes": 60,
+  "max_dex_pages": 16,
+  "hotkeys": {
+    "open_team": "l",
+    "dismount": "t",
+    "kibo_skill": "q",
+    "char_1": "1",
+    "char_2": "2",
+    "char_3": "3",
+    "move_forward": "w",
+    "sprint": "shift",
+    "pause_or_back": "esc",
+    "emergency_stop": ["F10"]
+  }
+}

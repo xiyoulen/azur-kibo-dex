@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ app_title }}</title>
+  <link rel="icon" href="{{ url_for('favicon') }}">
+<style>
+:root {
+  color-scheme: light;
+  --ink:#172340; --muted:#586784; --line:#dce4f1; --paper:#fff;
+  --wash:#eff3fa; --blue:#294ee3; --navy:#111c36;
+  --green:#167457; --amber:#895019; --red:#aa3044;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--wash);color:var(--ink);font-family:Inter,"Microsoft YaHei UI","PingFang SC",sans-serif;font-size:14px}
+button,input,select {font:inherit}
+button,summary {cursor:pointer}
+button:disabled {cursor:not-allowed;opacity:.53}
+:focus-visible {outline:3px solid #6a8bff;outline-offset:3px}
+[hidden] {display:none!important}
+.layout {min-height:100vh;display:grid;grid-template-columns:minmax(244px,278px) minmax(0,1fr)}
+.sidebar {background:var(--navy);color:#f0f4ff;padding:25px 22px;display:flex;flex-direction:column;gap:20px}
+.brand {display:flex;align-items:center;gap:11px}
+.brand-logo {width:36px;height:36px;display:grid;place-items:center;border-radius:11px;background:#dce5ff;color:#2448cd;font-size:19px;font-weight:800}
+.brand-title {font-size:17px;font-weight:750}
+.brand-sub {color:#a4b4d4;font-size:11px;margin-top:3px}
+.run {padding:15px 14px;border:1px solid #344467;border-radius:13px;background:#1b2a4b}
+.hero-top,.progress-meta,.workspace-header,.dex-toolbar,.preview-meta {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.phase-badge {font-size:15px;font-weight:720}
+.phase-tag {white-space:nowrap;color:#adbcda;font-size:11px}
+.phase-tag.running {color:#78edc1}
+.hero-detail {color:#bac7e0;font-size:12px;line-height:1.6;margin-top:6px;overflow-wrap:anywhere}
+.progress-wrap {display:none;margin-top:12px}
+.progress-wrap.active {display:block}
+.progress-meta {font-size:11px;color:#bfceeb;margin-bottom:6px}
+.progress-bar {height:5px;border-radius:99px;background:#344467;overflow:hidden}
+.progress-fill {height:100%;width:0%;background:#8cabff}
+.actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btn {border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:8px;padding:8px 12px;font-weight:650}
+.btn:hover:not(:disabled) {border-color:#8ea6dc;background:#edf2ff}
+.sidebar .btn {background:#1c2c4e;color:#e7eeff;border-color:#3b4b6f}
+.sidebar .btn:hover:not(:disabled) {background:#2a3d68;border-color:#677da9}
+.sidebar .btn-primary {background:#486bff;border-color:#486bff;color:#fff;grid-column:1/-1;padding:11px}
+.sidebar .btn-primary:hover:not(:disabled) {background:#5878ff}
+.sidebar .btn-danger {color:#ffd6dc;grid-column:1/-1}
+.action-hint {margin:0;color:#bac7e0;font-size:12px;line-height:1.6}
+.side-section {border-top:1px solid #334263;padding-top:12px}
+summary {font-weight:680}
+.side-section summary {color:#dce6fb}
+.form-grid {display:grid;gap:11px;margin-top:13px}
+.field {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.field label {color:#c2cfe6}
+.field-help {margin:5px 0 0;color:#c2cfe6;font-size:11px;line-height:1.5}
+.checkbox-option {display:flex;align-items:center;gap:8px;cursor:pointer}
+.checkbox-option input {margin:0;accent-color:#5477ff}
+input,select {min-width:0;padding:7px 8px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:7px}
+.field input,.field select {width:100px}
+.sidebar input,.sidebar select {background:#243454;color:#e8efff;border-color:#475778}
+.sidebar input::placeholder {color:#8fa3c8}
+.box-range-grid {display:grid;gap:8px}
+.box-range-grid input {width:112px}
+.cast-options {display:grid;gap:6px;min-width:0;border:0;padding:0;margin:0;font-size:12px}
+.cast-options legend {padding:0;margin-bottom:5px;color:#c2cfe6}
+.cast-option {display:flex;align-items:flex-start;gap:7px;padding:8px;border:1px solid #475778;border-radius:7px;cursor:pointer}
+.cast-option:has(:checked) {background:#243454;border-color:#8cabff}
+.cast-option input {margin:2px 0 0;accent-color:#8cabff}
+.cast-option small {display:block;color:#c2cfe6;font-size:11px;margin-top:3px}
+.hk-grid {display:grid;gap:8px;margin-top:10px}
+.hk-grid input {width:50px;text-transform:uppercase;text-align:center}
+.utility {display:grid;gap:6px;margin-top:10px}
+.utility .btn {text-align:left;font-size:12px}
+.footer-note {color:#a5b4d0;font-size:11px;margin-top:auto}
+kbd {font:inherit;padding:2px 5px;border:1px solid #526384;border-radius:4px;color:#d8e3fb}
+.workspace {min-width:0;padding:25px clamp(17px,3.1vw,46px) 32px}
+.workspace-header {flex-wrap:wrap;margin-bottom:15px}
+h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
+.status-pills {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.pill {border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 9px;font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px}
+.pill.ok {color:var(--green)} .pill.warn {color:var(--amber);cursor:pointer} .pill.err {color:var(--red)}
+.btn.help-button {background:var(--blue);border-color:var(--blue);color:#fff;padding:9px 15px}
+.btn.help-button:hover {background:#203ec5;border-color:#203ec5}
+.dot {width:6px;height:6px;border-radius:50%;background:currentColor}
+.overview {display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:13px;background:var(--paper);margin-bottom:14px}
+.metric {padding:12px 17px;display:flex;align-items:baseline;gap:9px;min-width:0}
+.metric + .metric {border-left:1px solid var(--line)}
+.metric strong {font-size:25px;line-height:1;font-variant-numeric:tabular-nums}
+.metric span,.cache-banner {color:var(--muted);font-size:12px}
+.metric.pending strong {color:var(--blue)} .metric.completed strong {color:var(--green)}
+.catalog,.preview-box {background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:14px 16px}
+.dex-toolbar {flex-wrap:wrap;margin-bottom:10px}
+.dex-fields {display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;min-width:0}
+#searchKibo {width:min(100%,240px)}
+.cache-banner.empty {color:var(--amber)}
+.kibo-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:7px;max-height:max(220px,calc(100dvh - 235px));min-height:150px;overflow-y:auto;padding:3px 6px 3px 3px;scrollbar-width:thin;align-content:start}
+.kibo-item {width:100%;min-width:0;align-self:start;text-align:left;color:var(--ink);background:#f7f9fd;border:1px solid var(--line);border-radius:8px}
+.kibo-item summary {display:block;list-style:none;padding:7px 9px 8px}
+.kibo-item summary::-webkit-details-marker {display:none}
+.kibo-summary-line {display:flex;justify-content:space-between;align-items:center;gap:2px;min-width:0}
+.kibo-chevron {flex:none;width:7px;height:7px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 3px 3px}
+.kibo-item[open] .kibo-chevron {transform:rotate(225deg);margin-bottom:0}
+.kibo-details {padding:8px 9px;border-top:1px solid var(--line)}
+.kibo-portrait {height:60px;display:grid;place-items:center;margin:2px 0 5px}
+.kibo-sprite {display:block;width:60px;height:60px;object-fit:contain;image-rendering:pixelated}
+.kibo-rewards {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin:0;font-size:11px}
+.kibo-rewards dt {color:var(--muted)}
+.kibo-rewards dd {margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.kibo-habitats {margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.kibo-habitats h3 {margin:0 0 6px;font-size:11px}
+.kibo-habitat-empty {margin:0;font-size:11px;color:var(--muted)}
+.habitat-list {display:grid;gap:5px}
+.habitat-preview {display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper);color:var(--ink);text-align:left}
+.habitat-preview:hover {border-color:var(--blue)}
+.habitat-preview img {display:block;width:100%;height:72px;object-fit:contain;background:#e9eef5;cursor:zoom-in}
+.habitat-preview span {display:block;padding:4px 6px;font-size:11px}
+.habitat-dialog {width:min(94vw,1180px);max-height:93vh;padding:0;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper)}
+.habitat-dialog::backdrop {background:#111c36b8}
+.habitat-dialog-head,.habitat-dialog-foot {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px 14px}
+.habitat-dialog-head h2 {margin:0;font-size:17px}
+.habitat-dialog-photo {min-height:100px;display:grid;place-items:center;background:#e9eef5}
+.habitat-dialog-photo img {display:block;max-width:100%;max-height:73vh;object-fit:contain}
+.habitat-dialog-foot {justify-content:flex-start;font-size:12px;color:var(--muted)}
+.habitat-dialog-foot a {color:var(--blue)}
+.guide-dialog {width:min(92vw,620px);max-height:90vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
+.guide-dialog::backdrop {background:#111c36b8}
+.guide-head {padding:20px 24px 14px;border-bottom:1px solid var(--line)}
+.guide-head h2 {margin:0;font-size:22px}
+.guide-steps {display:grid;gap:14px;margin:0;padding:18px 24px 18px 45px}
+.guide-steps li::marker {color:var(--blue);font-weight:700}
+.guide-steps h3 {margin:0 0 4px;font-size:14px}
+.guide-steps p {margin:0;color:var(--muted);line-height:1.6}
+.guide-foot {display:flex;justify-content:flex-end;padding:12px 24px;border-top:1px solid var(--line)}
+.kibo-item:hover {border-color:#8ba5e5;background:#eef3ff}
+.kibo-item.active {border-color:#bd8428;background:#fff8e9}
+.kibo-item.completed {background:#f2faf6;border-color:#d8ebdf}
+.kibo-top {display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:4px}
+.kibo-name {display:block;font-size:13px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kibo-st {display:block;font-size:11px;color:var(--muted);margin-top:4px}
+.pending .kibo-st {color:#2850bc} .completed .kibo-st {color:var(--green)}
+.missing .kibo-st,.pasture_only .kibo-st,.active .kibo-st {color:var(--amber)}
+.empty-state {grid-column:1/-1;text-align:center;padding:32px 12px;color:var(--muted)}
+.team-slots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.slot-card {background:#253657;border:1px solid #465779;border-radius:7px;padding:6px;min-width:0}
+.slot-idx,.slot-sub {font-size:10px;color:#bdc9df}
+.slot-name {font-size:12px;margin:3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-box {margin-top:12px}
+.preview-box {display:none} .preview-box.show {display:block}
+.preview-box img {display:block;width:100%;margin-top:8px;border-radius:6px}
+.preview-meta {color:var(--muted);font-size:12px}
+.preview-actions {display:flex;flex-wrap:wrap;gap:6px}
+.preview-actions a {text-decoration:none}
+@media(max-width:740px){
+  .layout {display:block}
+  .sidebar {padding:17px;gap:14px}
+  .actions {grid-template-columns:1fr 1fr}
+  .footer-note {margin-top:0}
+  .workspace {padding:17px}
+  .kibo-grid {max-height:60vh}
+  .metric {display:block;padding:11px}
+  .metric span {display:block;margin-top:5px}
+  .dex-fields {flex-basis:100%}
+  #searchKibo {flex:1;width:0}
+}
+@media(max-width:410px){.kibo-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main class="layout">
+  <aside class="sidebar" aria-label="刷取控制">
+    <header class="brand">
+      <span class="brand-logo" aria-hidden="true">星</span>
+      <div><div class="brand-title">{{ app_title }}</div><div class="brand-sub">蓝色星原：旅谣</div></div>
+    </header>
+    <section class="run" aria-label="任务状态" aria-live="polite">
+      <div class="hero-top"><div id="livePhase" class="phase-badge">正在连接</div><span id="runStateBadge" class="phase-tag"></span></div>
+      <div id="liveDetail" class="hero-detail"></div>
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-meta"><span id="progressLabel">副本进度</span><span id="progressPct">0%</span></div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+      <div id="teamSlots" class="team-slots" hidden></div>
+    </section>
+    <div class="actions">
+      <button id="btnStart" class="btn btn-primary" onclick="startFarming()" title="按所选目标刷奇波技能。缺少扫描记录时会自动补扫。" aria-describedby="firstRunHint" disabled>开始刷技能</button>
+      <button id="btnStop" class="btn btn-danger" onclick="stopTask()" title="停止当前任务，保留已保存的进度。" disabled hidden>停止任务</button>
+      <button id="btnScanDex" class="btn" onclick="startDexScan()" title="从星临图志更新已获取的奇波和技能次数。" disabled>扫描图鉴</button>
+      <button id="btnScanBoxes" class="btn" onclick="startBoxScan()" title="检查所有小屋，更新奇波可用状态。抓捕、进化或放生后可用。" disabled>扫描奇波小屋</button>
+    </div>
+    <p id="firstRunHint" class="action-hint" hidden>首次使用可直接开始，助手会先扫描图鉴和小屋。</p>
+    <details class="side-section">
+      <summary>刷取设置</summary>
+      <div class="form-grid">
+        <fieldset class="cast-options" onchange="saveTargetCasts()">
+          <legend>技能目标次数</legend>
+          <label class="cast-option"><input type="radio" name="targetCasts" value="25"><span><strong>25 次</strong><small>完成前 4 档，共得 40 AXP</small></span></label>
+          <label class="cast-option"><input type="radio" name="targetCasts" value="50" checked><span><strong>50 次</strong><small>完成全部 5 档，共得 50 AXP</small></span></label>
+        </fieldset>
+        <div>
+          <div class="field"><label for="cfgMaxBatches">组数上限</label><input type="number" id="cfgMaxBatches" min="0" max="100" value="0" aria-describedby="batchHelp" /></div>
+          <p id="batchHelp" class="field-help">每组最多 3 只奇波，刷到目标次数算完成一组。填 2 就刷完两组后停止，填 0 则不限组数。</p>
+        </div>
+        <div class="field"><label for="cfgTeamNum">预设编队</label><select id="cfgTeamNum" onchange="saveConfig()" title="用于扫描奇波小屋和刷技能，选择一个当前探索未启用的小队。">
+          {% for number in range(1, 11) %}
+          <option value="{{ number }}"{% if number == 10 %} selected{% endif %}>第 {{ number }} 小队</option>
+          {% endfor %}
+        </select></div>
+        <div>
+          <div class="box-range-grid">
+            <div class="field"><label for="cfgBoxStart">起始小屋</label><input type="number" id="cfgBoxStart" min="1" max="999" placeholder="第 1 屋" onchange="saveConfig()" aria-describedby="boxRangeHelp" /></div>
+            <div class="field"><label for="cfgBoxEnd">结束小屋</label><input type="number" id="cfgBoxEnd" min="1" max="999" placeholder="最后一屋" onchange="saveConfig()" aria-describedby="boxRangeHelp" /></div>
+          </div>
+          <p id="boxRangeHelp" class="field-help">留空默认从第 1 屋扫到最后一屋。一旦缩小范围（起始屋 > 1 或填写结束屋），将自动关闭「小屋暂缺」推断，仅用识别到的奇波更新图鉴；建议只用于补扫有变化的奇波。</p>
+        </div>
+        <div>
+          <label class="checkbox-option"><input type="checkbox" id="cfgShowProgressOverlay" checked onchange="saveConfig()" aria-describedby="overlayHelp">显示进度悬浮窗</label>
+          <p id="overlayHelp" class="field-help">在游戏上方显示扫描和刷取进度，默认开启。</p>
+        </div>
+      </div>
+    </details>
+    <details class="side-section">
+      <summary>游戏键位</summary>
+      <div class="hk-grid">
+        <div class="field"><label for="hkTeam">编队界面</label><input type="text" id="hkTeam" value="l" onchange="saveConfig()" /></div>
+        <div class="field"><label for="hkMount">召唤坐骑</label><input type="text" id="hkMount" value="t" onchange="saveConfig()" /></div>
+        <div class="field"><label for="hkSkill">奇波技能</label><input type="text" id="hkSkill" value="q" onchange="saveConfig()" /></div>
+        <div class="field"><label for="hkFwd">前进移动</label><input type="text" id="hkFwd" value="w" onchange="saveConfig()" /></div>
+      </div>
+    </details>
+    <details class="side-section">
+      <summary>诊断与维护</summary>
+      <div class="utility">
+        <button class="btn" onclick="grabPreview()" title="预览助手看到的游戏画面，可保存已遮挡 UID 的图片。">画面诊断</button>
+        <button class="btn" onclick="openUpdateDialog(true)" title="检查 GitHub 是否有新版本，可一键更新并保留个人数据。">检查更新</button>
+        <button class="btn" onclick="clearDexCache()" title="删除助手的本地记录，下次开始时重新扫描图鉴和小屋。">清空图鉴缓存</button>
+      </div>
+    </details>
+    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.0</span></div>
+  </aside>
+  <section class="workspace" aria-labelledby="catalogTitle">
+    <header class="workspace-header">
+      <h1 id="catalogTitle">奇波图鉴</h1>
+      <div class="status-pills">
+        <button id="updatePill" class="pill warn" type="button" hidden onclick="openUpdateDialog(false)">发现新版本</button>
+        <button id="openGuide" class="btn help-button" type="button" title="查看首次设置、扫描和刷取的顺序。">使用说明</button>
+        <span id="winPill" class="pill"><span class="dot"></span>检测游戏窗口</span>
+        <button id="adminPill" class="pill" type="button" hidden>以管理员运行</button>
+      </div>
+    </header>
+    <div class="overview" aria-label="图鉴进度">
+      <div class="metric pending"><strong id="cntPending">—</strong><span>待刷</span></div>
+      <div class="metric completed"><strong id="cntDone">—</strong><span>已达标</span></div>
+      <div class="metric"><strong id="cntAll">—</strong><span>全部奇波</span></div>
+    </div>
+    <div class="catalog">
+      <div class="dex-toolbar">
+        <div class="dex-fields">
+          <input id="searchKibo" type="search" aria-label="搜索奇波名字或编号" placeholder="搜索名字或编号" oninput="renderKiboGrid()" />
+          <select id="kiboFilter" aria-label="图鉴状态" onchange="setFilter(this.value)">
+            <option value="all">全部状态</option><option value="pending">待刷</option><option value="completed">已达标</option>
+            <option value="missing">小屋暂缺</option><option value="pasture_only">家园占用</option><option value="unowned">未获取</option><option value="unscanned">待扫描</option>
+          </select>
+          <select id="taskFilter" aria-label="其他任务进度" onchange="setTaskFilter(this.value)">
+            <option value="all">全部任务</option>
+            <option value="level_todo">等级未满</option>
+            <option value="level_done">等级已满</option>
+            <option value="potential_todo">六维未满</option>
+            <option value="potential_done">六维已满</option>
+            <option value="bond_todo">星结未满</option>
+            <option value="bond_done">星结已满</option>
+            <option value="any_todo">任意任务未满</option>
+            <option value="all_done">三项任务全满</option>
+          </select>
+        </div>
+        <div id="cacheBanner" class="cache-banner"><span id="cacheText">正在读取图鉴</span></div>
+      </div>
+      <div id="kiboGrid" class="kibo-grid"><div class="empty-state">正在读取奇波记录…</div></div>
+    </div>
+    <section id="previewBox" class="preview-box" aria-label="画面诊断">
+      <div class="preview-meta">
+        <span id="previewState"></span>
+        <div class="preview-actions">
+          <a id="downloadPreview" class="btn" download="星临图志助手-画面预览.jpg" hidden>保存已遮挡 UID 的图片</a>
+          <button class="btn" onclick="document.getElementById('previewBox').classList.remove('show')">关闭预览</button>
+        </div>
+      </div>
+      <img id="previewImg" alt="游戏画面预览" />
+    </section>
+  </section>
+</main>
+  <dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle">
+    <div class="guide-head"><h2 id="guideTitle">如何使用</h2></div>
+    <ol class="guide-steps">
+      <li>
+        <h3>游戏界面和编队</h3>
+        <p>游戏请优先使用 16:9 全屏。若使用窗口模式，建议选择小于屏幕分辨率的 16:9 分辨率，并将游戏窗口放在屏幕中央。</p>
+        <p>开始前进入游戏大世界，确认已解锁「日渡尘影」的塑流圜影 I。在左侧「刷取设置」里选一支当前未启用的预设小队；如果改过游戏快捷键，请在「游戏键位」里同步修改。</p>
+      </li>
+      <li>
+        <h3>直接点击「开始刷技能」</h3>
+        <p>首次开始会自动读取星临图志并逐页扫描奇波小屋，随后自动补齐编队角色，每组挑最多 3 只可用奇波进本刷到目标次数。运行中按 F10 可随时停止。</p>
+      </li>
+      <li>
+        <h3>什么时候需要手动扫描</h3>
+        <p>后续刷取会沿用本地记录。想更新手动刷过的技能次数或其他图鉴任务进度，用「扫描图鉴」。抓捕、放生、进化或调整家园后，用「扫描奇波小屋」更新名单；若只变动了某几间小屋，可在「刷取设置」填写起始/结束小屋快速补扫（缩小范围时不会误标其他奇波为暂缺）。</p>
+      </li>
+    </ol>
+    <form method="dialog" class="guide-foot"><button type="submit" class="btn" autofocus>知道了</button></form>
+  </dialog>
+  <dialog id="updateDialog" class="guide-dialog" aria-labelledby="updateTitle">
+    <div class="guide-head"><h2 id="updateTitle">检查更新</h2></div>
+    <div style="padding:18px 24px;display:grid;gap:12px">
+      <p id="updateSummary" style="margin:0;font-weight:600"></p>
+      <pre id="updateNotes" hidden style="margin:0;padding:12px;border-radius:8px;background:#f4f7fc;border:1px solid var(--line);white-space:pre-wrap;font:12px/1.6 inherit;max-height:220px;overflow:auto;color:var(--ink)"></pre>
+      <div id="updateProgressWrap" hidden style="display:grid;gap:6px">
+        <div id="updateProgressText" style="font-size:12px;color:var(--muted)"></div>
+        <div style="height:6px;border-radius:99px;background:#dce4f1;overflow:hidden"><div id="updateProgressFill" style="height:100%;width:0%;background:var(--blue)"></div></div>
+      </div>
+    </div>
+    <div class="guide-foot" style="gap:8px">
+      <a id="updateManualLink" class="btn" href="https://github.com/xiyoulen/azur-kibo-dex/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:none">前往发布页</a>
+      <button id="btnApplyUpdate" class="btn help-button" type="button" hidden onclick="applyUpdate()">立即更新并重启</button>
+      <form method="dialog" style="margin:0"><button type="submit" class="btn">关闭</button></form>
+    </div>
+  </dialog>
+  <dialog id="habitatDialog" class="habitat-dialog" aria-labelledby="habitatTitle">
+    <div class="habitat-dialog-head">
+      <h2 id="habitatTitle">栖息地</h2>
+      <form method="dialog"><button type="submit" class="btn" autofocus>关闭</button></form>
+    </div>
+    <div class="habitat-dialog-photo">
+      <img id="habitatImage" alt="">
+      <p id="habitatImageError" hidden>地图暂时无法显示。</p>
+    </div>
+    <div class="habitat-dialog-foot">
+      <span>实心为参考出没点 · 空心为随机候选点</span>
+      <a id="habitatOriginal" target="_blank" rel="noopener noreferrer">查看原尺寸</a>
+    </div>
+  </dialog>
+  <script>
+    let catalogState = '';
+    let serverInstance = '';
+    let fetchingStatus = false;
+    let allKibos = [];
+    let currentFilter = 'all';
+    let currentTaskFilter = 'all';
+    let configInitialized = false;
+    let lastSavedConfig = null;
+    let configSaveQueue = Promise.resolve();
+    const guide = document.getElementById('guideDialog');
+    let guideSeen = false;
+    try { guideSeen = localStorage.getItem('azur-guide-seen') === '1'; } catch {}
+    document.getElementById('openGuide').addEventListener('click', () => guide.showModal());
+    guide.addEventListener('close', () => {
+      guideSeen = true;
+      try { localStorage.setItem('azur-guide-seen', '1'); } catch {}
+    });
+
+    async function fetchStatus() {
+      if (fetchingStatus) return;
+      fetchingStatus = true;
+      try {
+        const res = await fetch('/api/status', {cache: 'no-store'});
+        const data = await res.json();
+        if (serverInstance && data.instance !== serverInstance) {
+          configInitialized = false;
+        }
+        serverInstance = data.instance || '';
+
+        const adminPill = document.getElementById('adminPill');
+        adminPill.hidden = data.admin;
+        adminPill.className = 'pill warn';
+        adminPill.onclick = elevateAdmin;
+
+        const winPill = document.getElementById('winPill');
+        if (data.window) {
+          winPill.className = 'pill ok';
+          winPill.innerHTML = `<span class="dot"></span>游戏窗口 · ${data.window.width}×${data.window.height}`;
+        } else {
+          winPill.className = 'pill err';
+          winPill.innerHTML = '<span class="dot"></span>未检测到游戏窗口';
+        }
+
+        // Local Dex cache status banner
+        const dc = data.dex_cache || {};
+        const firstRunHint = document.getElementById('firstRunHint');
+        firstRunHint.hidden = Boolean(data.running || (dc.has_cache && dc.last_warehouse_scan_at));
+        firstRunHint.textContent = dc.has_cache
+          ? '首次刷取前会先扫描奇波小屋。'
+          : '首次使用可直接开始，助手会先扫描图鉴和小屋。';
+        if (!guideSeen && !dc.has_cache && !data.running && !guide.open) guide.showModal();
+        document.getElementById('stopShortcut').textContent = (data.stop_shortcuts || ['F10']).join(' / ');
+        if (data.app_version) document.getElementById('appVersionText').textContent = `v${data.app_version}`;
+        if (data.update) syncUpdateState(data.update, data.can_auto_update !== false);
+        const banner = document.getElementById('cacheBanner');
+        const cacheText = document.getElementById('cacheText');
+        const latestAt = [dc.last_scan_at, dc.last_warehouse_scan_at].filter(Boolean).sort().pop() || '';
+        if (dc.has_cache) {
+          banner.className = 'cache-banner';
+          cacheText.textContent = latestAt ? `更新于 ${latestAt}` : '图鉴已保存';
+          const details = [];
+          if (dc.last_scan_at) details.push(`图鉴扫描：${dc.last_scan_at}`);
+          if (dc.last_warehouse_scan_at) details.push(`小屋扫描：${dc.last_warehouse_scan_at}`);
+          banner.title = details.join(' ｜ ');
+        } else {
+          banner.className = 'cache-banner empty';
+          cacheText.textContent = '图鉴待扫描';
+          banner.title = '';
+        }
+
+        const running = data.running;
+        document.getElementById('btnStart').disabled = running;
+        document.getElementById('btnStart').hidden = running;
+        document.getElementById('btnScanDex').disabled = running;
+        document.getElementById('btnScanBoxes').disabled = running;
+        document.getElementById('btnStop').disabled = !running;
+        document.getElementById('btnStop').hidden = !running;
+        document.querySelectorAll('.form-grid input, .form-grid select, .hk-grid input, .utility .btn').forEach(field => {
+          field.disabled = running;
+        });
+        const badge = document.getElementById('runStateBadge');
+        badge.textContent = running ? '运行中' : '';
+        badge.className = running ? 'phase-tag running' : 'phase-tag';
+
+        const live = data.live || {};
+        document.getElementById('livePhase').textContent = live.phase || '待机就绪';
+        const detail = document.getElementById('liveDetail');
+        detail.textContent = live.phase === '待机就绪' ? '' : live.detail || '';
+        detail.hidden = !detail.textContent;
+
+        const pWrap = document.getElementById('progressWrap');
+        if (running && live.total_runs > 0) {
+          pWrap.classList.add('active');
+          const pct = Math.min(100, Math.round((live.run_idx / live.total_runs) * 100));
+          document.getElementById('progressLabel').textContent = `当前副本轮次：第 ${live.run_idx} / ${live.total_runs} 轮`;
+          document.getElementById('progressPct').textContent = `${pct}%`;
+          document.getElementById('progressFill').style.width = `${pct}%`;
+        } else {
+          pWrap.classList.remove('active');
+        }
+
+        const batch = running ? live.current_batch || [] : [];
+        const slotsEl = document.getElementById('teamSlots');
+        slotsEl.hidden = !batch.length;
+        slotsEl.innerHTML = batch.map((item, i) => `
+          <div class="slot-card">
+            <div class="slot-idx">${i + 1} 号位</div>
+            <div class="slot-name">${escapeHtml(item.name)}</div>
+            <div class="slot-sub">${item.current_casts} / ${item.goal_casts} 次</div>
+          </div>`).join('');
+
+        if (!configInitialized && data.config) {
+          lastSavedConfig = data.config;
+          applyConfigToForm(data.config);
+          configInitialized = true;
+        }
+
+        const nextCatalogState = JSON.stringify([serverInstance, dc, running, batch]);
+        if (catalogState !== nextCatalogState) {
+          catalogState = nextCatalogState;
+          fetchKibos().catch(() => {
+            if (catalogState === nextCatalogState) catalogState = '';
+          });
+        }
+      } catch (e) {
+        const winPill = document.getElementById('winPill');
+        winPill.className = 'pill err';
+        winPill.innerHTML = '<span class="dot"></span>助手未连接';
+      } finally {
+        fetchingStatus = false;
+      }
+    }
+
+    function applyConfigToForm(cfg) {
+      const tc = Number(cfg.target_skill_casts) === 25 ? 25 : 50;
+      document.querySelector(`input[name="targetCasts"][value="${tc}"]`).checked = true;
+      const team = document.getElementById('cfgTeamNum');
+      const preset = String(cfg.team_preset_number);
+      team.value = Array.from(team.options).some(option => option.value === preset) ? preset : '10';
+      document.getElementById('cfgBoxStart').value = Number(cfg.kibo_box_start) > 0 ? String(Number(cfg.kibo_box_start)) : '';
+      document.getElementById('cfgBoxEnd').value = Number(cfg.kibo_box_end) > 0 ? String(Number(cfg.kibo_box_end)) : '';
+      document.getElementById('cfgShowProgressOverlay').checked = cfg.show_progress_overlay !== false;
+      const hk = cfg.hotkeys || {};
+      if (hk.open_team) document.getElementById('hkTeam').value = hk.open_team;
+      document.getElementById('hkMount').value = hk.dismount || 't';
+      if (hk.kibo_skill) document.getElementById('hkSkill').value = hk.kibo_skill;
+      if (hk.move_forward) document.getElementById('hkFwd').value = hk.move_forward;
+    }
+
+    async function saveTargetCasts() {
+      if (await saveConfig()) fetchKibos();
+    }
+
+    function saveConfig() {
+      const rawBoxStart = document.getElementById('cfgBoxStart').value.trim();
+      const rawBoxEnd = document.getElementById('cfgBoxEnd').value.trim();
+      const payload = {
+        target_skill_casts: Number(document.querySelector('input[name="targetCasts"]:checked').value),
+        team_preset_number: Number(document.getElementById('cfgTeamNum').value) || 10,
+        kibo_box_start: rawBoxStart === '' ? null : Number(rawBoxStart),
+        kibo_box_end: rawBoxEnd === '' ? null : Number(rawBoxEnd),
+        show_progress_overlay: document.getElementById('cfgShowProgressOverlay').checked,
+        hotkeys: {
+          open_team: document.getElementById('hkTeam').value.trim().toLowerCase() || 'l',
+          dismount: document.getElementById('hkMount').value.trim().toLowerCase() || 't',
+          kibo_skill: document.getElementById('hkSkill').value.trim().toLowerCase() || 'q',
+          move_forward: document.getElementById('hkFwd').value.trim().toLowerCase() || 'w',
+        }
+      };
+      configSaveQueue = configSaveQueue.then(async () => {
+        try {
+          const res = await fetch('/api/config', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json();
+          if (data.ok && data.config) {
+            lastSavedConfig = data.config;
+            applyConfigToForm(data.config);
+          } else {
+            alert(data.msg || '保存设置失败。');
+            if (lastSavedConfig) applyConfigToForm(lastSavedConfig);
+          }
+          return data.ok;
+        } catch {
+          alert('保存设置失败，请检查助手是否已连接。');
+          if (lastSavedConfig) applyConfigToForm(lastSavedConfig);
+          return false;
+        }
+      });
+      return configSaveQueue;
+    }
+
+    async function startFarming() {
+      const batches = document.getElementById('cfgMaxBatches');
+      if (!batches.reportValidity()) return;
+      if (!await saveConfig()) return;
+      const maxBatches = Number(batches.value);
+      try {
+        const res = await fetch('/api/start', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ max_batches: maxBatches })
+        });
+        const data = await res.json();
+        if (!data.ok) alert(data.msg || '启动任务失败。');
+      } catch {
+        alert('启动任务失败，请检查助手是否已连接。');
+      }
+      fetchStatus();
+    }
+
+    async function startDexScan() {
+      if (!await saveConfig()) return;
+      try {
+        const res = await fetch('/api/scan_dex', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ full_rescan: false })
+        });
+        const data = await res.json();
+        if (!data.ok) alert(data.msg || '启动图鉴扫描失败。');
+      } catch {
+        alert('启动图鉴扫描失败，请检查助手是否已连接。');
+      }
+      fetchStatus();
+    }
+
+    async function startBoxScan() {
+      if (!await saveConfig()) return;
+      try {
+        const res = await fetch('/api/scan_kibo_boxes', { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok) alert(data.msg || '启动奇波小屋扫描失败。');
+      } catch {
+        alert('启动奇波小屋扫描失败，请检查助手是否已连接。');
+      }
+      fetchStatus();
+    }
+
+    async function stopTask() {
+      try {
+        await fetch('/api/stop', { method: 'POST' });
+      } catch {
+        alert('发送停止指令失败，请直接按 F10 停止任务。');
+      }
+      fetchStatus();
+    }
+
+    async function grabPreview() {
+      const download = document.getElementById('downloadPreview');
+      download.hidden = true;
+      download.removeAttribute('href');
+      try {
+        const res = await fetch('/api/preview');
+        const data = await res.json();
+        if (!data.ok) {
+          alert(data.msg || '获取画面预览失败。');
+          return;
+        }
+        document.getElementById('previewState').textContent =
+          `窗口: ${data.resolution} | 识别界面: ${data.state} | Q技能就绪: ${data.q_ready ? '是' : '否'} (${data.q_ratio})`;
+        document.getElementById('previewImg').src = data.image;
+        download.href = data.image;
+        download.hidden = false;
+        const preview = document.getElementById('previewBox');
+        preview.classList.add('show');
+        preview.scrollIntoView({block:'nearest'});
+      } catch {
+        alert('获取画面预览失败，请检查助手是否已连接。');
+      }
+    }
+
+    async function fetchKibos() {
+      const res = await fetch('/api/kibos');
+      const data = await res.json();
+      const items = data.items || [];
+      if (JSON.stringify(items) === JSON.stringify(allKibos)) return;
+      allKibos = items;
+      const done = allKibos.filter(x => x.status === 'completed').length;
+      const pend = allKibos.filter(x => x.status === 'pending' || x.status === 'active').length;
+      document.getElementById('cntAll').textContent = allKibos.length;
+      document.getElementById('cntPending').textContent = pend;
+      document.getElementById('cntDone').textContent = done;
+      const labels = {all:'全部状态', pending:'待刷', completed:'已达标', missing:'小屋暂缺', pasture_only:'家园占用', unowned:'未获取', unscanned:'待扫描'};
+      for (const option of document.getElementById('kiboFilter').options) {
+        const count = option.value === 'all' ? allKibos.length : option.value === 'pending' ? pend : allKibos.filter(x => x.status === option.value).length;
+        option.textContent = `${labels[option.value]}（${count}）`;
+      }
+      const taskLabels = {
+        all:'全部任务',
+        level_todo:'等级未满', level_done:'等级已满',
+        potential_todo:'六维未满', potential_done:'六维已满',
+        bond_todo:'星结未满', bond_done:'星结已满',
+        any_todo:'任意任务未满', all_done:'三项任务全满',
+      };
+      for (const option of document.getElementById('taskFilter').options) {
+        const count = option.value === 'all' ? allKibos.length : allKibos.filter(x => matchesTaskFilter(x, option.value)).length;
+        option.textContent = `${taskLabels[option.value]}（${count}）`;
+      }
+      renderKiboGrid();
+    }
+
+    function getRewardState(item, key) {
+      if (item.status === 'unowned' || item.status === 'unscanned') return 'none';
+      const raw = String((item.reward_progress || {})[key] || '').trim();
+      if (!raw) return 'unknown';
+      if (raw === '已完成' || raw === '已满') return 'done';
+      const match = raw.match(/^(\d+)\s*\/\s*(\d+)$/);
+      if (match) {
+        const cur = Number(match[1]);
+        const total = Number(match[2]);
+        if (total > 0 && cur >= total) return 'done';
+        return 'todo';
+      }
+      return 'unknown';
+    }
+
+    function matchesTaskFilter(item, filter) {
+      if (filter === 'all') return true;
+      const lv = getRewardState(item, 'level');
+      const pt = getRewardState(item, 'potential');
+      const bd = getRewardState(item, 'bond');
+      if (filter === 'level_todo') return lv === 'todo';
+      if (filter === 'level_done') return lv === 'done';
+      if (filter === 'potential_todo') return pt === 'todo';
+      if (filter === 'potential_done') return pt === 'done';
+      if (filter === 'bond_todo') return bd === 'todo';
+      if (filter === 'bond_done') return bd === 'done';
+      if (filter === 'any_todo') return lv === 'todo' || pt === 'todo' || bd === 'todo';
+      if (filter === 'all_done') return lv === 'done' && pt === 'done' && bd === 'done';
+      return true;
+    }
+
+    function setFilter(f) {
+      currentFilter = f;
+      renderKiboGrid();
+    }
+
+    function setTaskFilter(f) {
+      currentTaskFilter = f;
+      renderKiboGrid();
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+    }
+
+    function renderKiboGrid() {
+      const q = document.getElementById('searchKibo').value.trim().toLowerCase();
+      const grid = document.getElementById('kiboGrid');
+      const expanded = grid.querySelector('details[open]')?.dataset.no;
+
+      const filtered = allKibos.filter(item => {
+        if (currentFilter === 'pending') {
+          if (item.status !== 'pending' && item.status !== 'active') return false;
+        } else if (currentFilter !== 'all' && item.status !== currentFilter) return false;
+        if (!matchesTaskFilter(item, currentTaskFilter)) return false;
+        if (q && !item.name.toLowerCase().includes(q) && !(`no.${item.no.toLowerCase()}`).includes(q) && !item.no.toLowerCase().includes(q)) {
+          return false;
+        }
+        return true;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="empty-state">没有符合条件的奇波</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => {
+        let stLabel = '';
+        if (item.status === 'active') stLabel = `刷取中 · ${item.casts}/${item.target}`;
+        else if (item.status === 'completed') stLabel = `已达标 · ${item.casts} 次`;
+        else if (item.status === 'pending') stLabel = `待刷 · ${item.casts}/${item.target}`;
+        else if (item.status === 'missing') stLabel = '小屋暂缺';
+        else if (item.status === 'pasture_only') stLabel = '家园占用';
+        else if (item.status === 'unowned') stLabel = '未获取';
+        else stLabel = '待扫描';
+
+        const progress = item.reward_progress || {};
+        const missingProgress = item.status === 'unowned' ? '未获取' : '待扫描';
+        if (currentTaskFilter.startsWith('level_') && progress.level) stLabel = `等级 · ${progress.level}`;
+        else if (currentTaskFilter.startsWith('potential_') && progress.potential) stLabel = `六维 · ${progress.potential}`;
+        else if (currentTaskFilter.startsWith('bond_') && progress.bond) stLabel = `星结 · ${progress.bond}`;
+        const rows = [['等级', 'level'], ['六维', 'potential'], ['星结奖励', 'bond']];
+        const habitats = item.habitats || [];
+        return `
+          <details class="kibo-item ${escapeHtml(item.status)}" name="kibo-progress" data-no="${escapeHtml(item.no)}"${expanded === item.no ? ' open' : ''}>
+            <summary>
+              <span class="kibo-top"><span>NO.${escapeHtml(item.no)}</span><span>${escapeHtml(item.element)}</span></span>
+              <span class="kibo-portrait">${item.sprite_url ? `<img class="kibo-sprite" src="${escapeHtml(item.sprite_url)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true">` : ''}</span>
+              <span class="kibo-summary-line"><span class="kibo-name">${escapeHtml(item.name)}</span><span class="kibo-chevron" aria-hidden="true"></span></span>
+              <span class="kibo-st">${escapeHtml(stLabel)}</span>
+            </summary>
+            <div class="kibo-details">
+              <dl class="kibo-rewards">${rows.map(([label, key]) => `<dt>${label}</dt><dd>${escapeHtml(progress[key] || missingProgress)}</dd>`).join('')}</dl>
+              <section class="kibo-habitats">
+                <h3>栖息地</h3>
+                ${habitats.length ? `<div class="habitat-list">${habitats.map((habitat, index) => `
+                  <button type="button" class="habitat-preview" data-habitat-index="${index}" aria-label="查看${escapeHtml(habitat.name)}大图">
+                    <img src="${escapeHtml(habitat.preview_url)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true">
+                    <span>${escapeHtml(habitat.name)} · 查看大图</span>
+                  </button>`).join('')}</div>` : '<p class="kibo-habitat-empty">暂无公开出没点</p>'}
+              </section>
+            </div>
+          </details>`;
+      }).join('');
+    }
+
+    const habitatDialog = document.getElementById('habitatDialog');
+    const habitatImage = document.getElementById('habitatImage');
+    const habitatImageError = document.getElementById('habitatImageError');
+    document.getElementById('kiboGrid').addEventListener('click', event => {
+      const button = event.target.closest('[data-habitat-index]');
+      if (!button) return;
+      const item = allKibos.find(kibo => kibo.no === button.closest('details').dataset.no);
+      const habitat = item?.habitats?.[Number(button.dataset.habitatIndex)];
+      if (!habitat) return;
+      document.getElementById('habitatTitle').textContent = `${item.name} · ${habitat.name}`;
+      document.getElementById('habitatOriginal').href = habitat.image_url;
+      habitatImage.hidden = false;
+      habitatImageError.hidden = true;
+      habitatImage.alt = `${item.name}在${habitat.name}的出没点`;
+      habitatImage.src = habitat.image_url;
+      habitatDialog.showModal();
+    });
+    habitatImage.addEventListener('error', () => {
+      habitatImage.hidden = true;
+      habitatImageError.hidden = false;
+    });
+    habitatDialog.addEventListener('click', event => {
+      if (event.target !== habitatDialog) return;
+      const bounds = habitatDialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) habitatDialog.close();
+    });
+    habitatDialog.addEventListener('close', () => habitatImage.removeAttribute('src'));
+
+    async function clearDexCache() {
+      if (!confirm('确定要清空助手保存的图鉴记录吗？下次开始会重新扫描图鉴和小屋。')) return;
+      try {
+        const res = await fetch('/api/progress/reset', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ mode: 'all' })
+        });
+        const data = await res.json();
+        if (!data.ok) alert(data.msg || '清空缓存失败。');
+      } catch {
+        alert('清空缓存失败，请检查助手是否已连接。');
+      }
+      fetchKibos();
+      fetchStatus();
+    }
+
+    async function elevateAdmin() {
+      try {
+        const res = await fetch('/api/elevate', { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok) {
+          alert(data.msg || '提权取消');
+        }
+      } catch {
+        alert('请求管理员权限失败，请检查助手是否已连接。');
+      }
+    }
+
+    const updateDialog = document.getElementById('updateDialog');
+    let lastUpdateCanAuto = false;
+
+    function syncUpdateState(u, canAuto) {
+      lastUpdateCanAuto = Boolean(canAuto);
+      const pill = document.getElementById('updatePill');
+      pill.hidden = !u.has_update;
+      if (u.has_update) pill.textContent = `新版本 v${u.latest_version}`;
+      if (!updateDialog.open) return;
+      document.getElementById('updateManualLink').href = u.release_url || 'https://github.com/xiyoulen/azur-kibo-dex/releases';
+      const notesEl = document.getElementById('updateNotes');
+      notesEl.textContent = u.notes || '';
+      notesEl.hidden = !u.notes;
+      const pWrap = document.getElementById('updateProgressWrap');
+      const applyBtn = document.getElementById('btnApplyUpdate');
+      if (u.phase === 'downloading' || u.phase === 'restarting') {
+        document.getElementById('updateSummary').textContent = u.phase === 'restarting' ? '更新已就绪，正在重启助手...' : `正在下载 v${u.latest_version}...`;
+        pWrap.hidden = false;
+        document.getElementById('updateProgressText').textContent = u.detail || '';
+        document.getElementById('updateProgressFill').style.width = `${u.progress || 0}%`;
+        applyBtn.hidden = true;
+      } else {
+        pWrap.hidden = true;
+        if (u.detail) document.getElementById('updateSummary').textContent = u.detail;
+        applyBtn.hidden = !(u.has_update && lastUpdateCanAuto);
+      }
+    }
+
+    async function checkUpdates(silent = false) {
+      if (!silent) {
+        document.getElementById('updateSummary').textContent = '正在检查 GitHub 最新版本...';
+        document.getElementById('updateNotes').hidden = true;
+        document.getElementById('updateProgressWrap').hidden = true;
+        document.getElementById('btnApplyUpdate').hidden = true;
+      }
+      try {
+        const res = await fetch('/api/update/check', { method: 'POST' });
+        const data = await res.json();
+        syncUpdateState({
+          phase: data.ok ? (data.has_update ? 'available' : 'up_to_date') : 'error',
+          detail: data.msg || '检查更新失败。',
+          latest_version: data.latest_version || data.current_version || '1.0.0',
+          has_update: Boolean(data.has_update),
+          release_url: data.release_url,
+          notes: data.notes || '',
+        }, data.can_auto_update);
+      } catch {
+        if (!silent) document.getElementById('updateSummary').textContent = '检查更新失败，请检查网络或点击下方手动前往发布页。';
+      }
+    }
+
+    function openUpdateDialog(forceCheck = true) {
+      if (!updateDialog.open) updateDialog.showModal();
+      if (forceCheck) checkUpdates(false);
+      else fetchStatus();
+    }
+
+    async function applyUpdate() {
+      const btn = document.getElementById('btnApplyUpdate');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/update/apply', { method: 'POST' });
+        const data = await res.json();
+        if (!data.ok) {
+          alert(data.msg || '启动更新失败。');
+          btn.disabled = false;
+          return;
+        }
+        fetchStatus();
+      } catch {
+        alert('启动更新失败，请检查助手是否已连接。');
+        btn.disabled = false;
+      }
+    }
+
+    fetchStatus();
+    setInterval(fetchStatus, 900);
+    setTimeout(() => checkUpdates(true), 3000);
+  </script>
+</body>
+</html>

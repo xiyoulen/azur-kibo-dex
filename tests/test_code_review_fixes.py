@@ -1,0 +1,694 @@
+import json
+import tempfile
+import threading
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+
+from core.bot import AzurKiboBot, DexCatalogStore, DungeonDefeatReached, KiboFarmTask, WarehouseScanKibo
+from core.capture import GameCapture, WindowRect
+from core.input_ctrl import EmergencyStopException, InputController
+from core.user_data import load_user_config
+from core.vision import KIBO_BOX_COL_X, KIBO_BOX_ROW_PILL_Y, KIBO_BOX_ROW_SPRITE_Y, KiboMeta, ScreenState, VisionEngine
+
+
+class CodeReviewFixTests(unittest.TestCase):
+    def test_switching_target_from_25_to_50_resumes_farming_and_updates_status(self):
+        import web_ui
+
+        meta = KiboMeta(no="4", sort_key=4.0, id="500004", name="焰哞哞", element="火", race="", stage="", role="", special=False)
+        with tempfile.TemporaryDirectory() as directory:
+            store = DexCatalogStore(Path(directory) / "dex_status.json")
+            # 既测试新格式 (is_completed=False, 25/25)，也测试旧版存档残留 (is_completed=True, current_casts=25, displayed_target=25)
+            store.upsert_record("4", "焰哞哞", owned=True, is_completed=True, current_casts=25, displayed_target=25)
+
+            self.assertEqual(store.get_pending_tasks([meta], target_casts=25, auto_higher_tier=False, extra_runs=0), [])
+            pending_50 = store.get_pending_tasks([meta], target_casts=50, auto_higher_tier=False, extra_runs=0)
+            self.assertEqual(len(pending_50), 1)
+            self.assertEqual(pending_50[0].needed_runs, 25)
+
+            mgr = SimpleNamespace(
+                bot=SimpleNamespace(dex_store=store, vision=SimpleNamespace(all_kibos=[meta])),
+                live_state={}, running=False, config={"target_skill_casts": 50},
+            )
+            with patch.object(web_ui, "get_mgr", return_value=mgr):
+                items = web_ui.app.test_client().get("/api/kibos").get_json()["items"]
+            self.assertEqual(items[0]["status"], "pending")
+
+            # 游戏内真正满 50 次金底完成时，50 次目标下应仍视为已完成
+            store.upsert_record("4", "焰哞哞", owned=True, is_completed=True, current_casts=50, displayed_target=50)
+            self.assertEqual(store.get_pending_tasks([meta], target_casts=50, auto_higher_tier=False, extra_runs=0), [])
+
+    def test_load_user_config_merges_missing_defaults_and_raises_box_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cfg_path = Path(directory) / "config.json"
+            cfg_path.write_text(json.dumps({"team_preset_number": 7, "hotkeys": {"open_team": "k"}}), encoding="utf-8")
+            merged = load_user_config(cfg_path)
+            self.assertEqual(merged["team_preset_number"], 7)
+            self.assertEqual(merged["hotkeys"]["open_team"], "k")
+            self.assertEqual(merged["hotkeys"]["dismount"], "t")
+            self.assertGreaterEqual(merged["max_kibo_boxes"], 60)
+            self.assertTrue(merged["show_progress_overlay"])
+
+    def test_save_config_validates_all_editable_hotkeys_and_rejects_bad_max_batches(self):
+        import web_ui
+
+        with tempfile.TemporaryDirectory() as directory:
+            mgr = web_ui.BotRuntimeManager.__new__(web_ui.BotRuntimeManager)
+            mgr.cfg_path = Path(directory) / "config.json"
+            mgr.config = load_user_config(None)
+            mgr._lock = threading.Lock()
+            mgr.running = False
+            mgr.bot = SimpleNamespace(reload_config=Mock(), capture=SimpleNamespace(progress_overlay=None))
+
+            with self.assertRaises(ValueError):
+                mgr.save_config({"hotkeys": {"open_team": "非法按键"}})
+            with self.assertRaises(ValueError):
+                mgr.save_config({"hotkeys": {"kibo_skill": "ctrl+q"}})
+            with self.assertRaises(ValueError):
+                mgr.save_config({"hotkeys": {"move_forward": "ww"}})
+
+            saved = mgr.save_config({"hotkeys": {"open_team": " K ", "kibo_skill": "E", "unknown_key": "x"}})
+            self.assertEqual(saved["hotkeys"]["open_team"], "k")
+            self.assertEqual(saved["hotkeys"]["kibo_skill"], "e")
+            self.assertNotIn("unknown_key", saved["hotkeys"])
+
+            with patch.object(web_ui, "get_mgr", return_value=mgr):
+                client = web_ui.app.test_client()
+                self.assertEqual(client.post("/api/start", json={"max_batches": -1}).status_code, 400)
+                self.assertEqual(client.post("/api/start", json={"max_batches": "abc"}).status_code, 400)
+                self.assertEqual(client.post("/api/start", json={"max_batches": True}).status_code, 400)
+
+    def test_preview_blocks_while_running_and_recovers_from_stale_stop_exception(self):
+        import web_ui
+
+        frame = np.full((720, 1280, 3), 255, dtype=np.uint8)
+        mgr = SimpleNamespace(
+            running=True,
+            stop_event=threading.Event(),
+            bot=SimpleNamespace(
+                capture=SimpleNamespace(grab=Mock(return_value=(frame, SimpleNamespace(client_width=1280, client_height=720)))),
+                vision=SimpleNamespace(
+                    detect_screen_state=Mock(side_effect=[EmergencyStopException("stale"), ScreenState.OVERWORLD]),
+                    is_kibo_skill_q_ready=Mock(return_value=(False, 0.0)),
+                ),
+                ctrl=SimpleNamespace(clear_stop_latch=Mock()),
+            ),
+        )
+        with patch.object(web_ui, "get_mgr", return_value=mgr):
+            client = web_ui.app.test_client()
+            self.assertEqual(client.get("/api/preview").status_code, 409)
+            mgr.running = False
+            mgr.stop_event.set()
+            resp = client.get("/api/preview")
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.get_json()["ok"])
+            self.assertFalse(mgr.stop_event.is_set())
+            mgr.bot.ctrl.clear_stop_latch.assert_called_once()
+
+    def test_read_kibo_box_cards_normalizes_ocr_typos_and_disambiguates_homonyms(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        k4 = SimpleNamespace(no="4", name="焰哞哞")
+        k12 = SimpleNamespace(no="12", name="苗鸡")
+        k12a = SimpleNamespace(no="12A", name="苗鸡")
+        vision.all_kibos = [k4, k12, k12a]
+        vision.kibos_by_no = {"4": k4, "12": k12, "12A": k12a}
+        vision.ocr_line = Mock(side_effect=[("焰啤啤", 0.90), ("苗鸡", 0.95)] + [("", 0.0)] * 28)
+        vision.read_kibo_box_pasture_slots = Mock(return_value=set())
+        vision._score_box_slots_by_pixel_sprite = Mock(
+            side_effect=lambda frame, meta, slots=None: {(0, 1): 0.84 if meta.no == "12A" else 0.42}
+        )
+
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        cards, home = vision.read_kibo_box_cards(frame, {"4", "12", "12A"})
+        self.assertEqual({no for no, _, _ in cards}, {"4", "12A"})
+        self.assertEqual(home, set())
+
+    def test_arm_hotkeys_reentrant_does_not_clear_triggered_latch(self):
+        ev = threading.Event()
+        cap = GameCapture(["蓝色星原"])
+        ctrl = InputController(cap, stop_keys=["F10"], dry_run=True, stop_event=ev)
+        try:
+            ctrl.arm_hotkeys()
+            ctrl._trigger_hotkey_latch("F10")
+            # 重复调用 arm_hotkeys() 不得擦除已触发的急停锁存
+            ctrl.arm_hotkeys()
+            self.assertTrue(ctrl._hotkey_latched)
+            with self.assertRaises(EmergencyStopException):
+                ctrl.check_stop()
+        finally:
+            ctrl.disarm_hotkeys()
+            ctrl.clear_stop_latch()
+
+    def test_grab_handles_overlay_dwm_flush_error_and_null_dc_safely(self):
+        capture = GameCapture.__new__(GameCapture)
+        capture._hwnd = 42
+        rect = WindowRect(42, "Game", 0, 0, 2560, 1440)
+        capture.get_window_rect = Mock(return_value=rect)
+        capture._grab_print_window = Mock(return_value=None)
+
+        @contextmanager
+        def broken_hide():
+            raise RuntimeError("DwmFlush failed")
+            yield  # pragma: no cover
+
+        capture.progress_overlay = Mock(hide_for_desktop_capture=broken_hide)
+        frame, returned_rect = capture.grab()
+        self.assertIsNone(frame)
+        self.assertEqual(returned_rect, rect)
+
+        with patch("win32gui.GetWindowDC", return_value=0):
+            self.assertIsNone(GameCapture._grab_print_window(rect))
+            self.assertIsNone(GameCapture._grab_win32_bitblt(rect))
+
+    def test_walk_forward_stops_immediately_on_dungeon_defeat(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.hk_forward = "w"
+        bot.hk_sprint = "shift"
+        bot.ctrl = Mock()
+        bot.vision = Mock(
+            is_dungeon_defeat=Mock(side_effect=[False, True]),
+            is_dungeon_results=Mock(return_value=False),
+            is_dungeon_combat_active=Mock(return_value=False),
+        )
+        bot.grab_frame = Mock(return_value=object())
+
+        with self.assertRaises(DungeonDefeatReached):
+            bot._walk_forward_until_combat()
+        bot.ctrl.key_up.assert_called_once_with("w")
+
+    def test_ensure_esc_menu_open_retries_swallowed_esc_key(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.hk_esc = "esc"
+        bot.ctrl = Mock()
+        bot.capture = Mock()
+        bot.vision = Mock()
+        overworld, menu = object(), object()
+        bot.wait_for_states = Mock(side_effect=[(None, overworld), (ScreenState.ESC_MENU, menu)])
+        bot.vision.detect_screen_state.return_value = ScreenState.OVERWORLD
+
+        result = bot._ensure_esc_menu_open()
+        self.assertIs(result, menu)
+        self.assertEqual(bot.ctrl.press_key.call_count, 2)
+        bot.capture.ensure_foreground.assert_called_once()
+
+    def test_dex_card_switch_reclicks_when_ocr_empty_and_selection_unchanged(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = Mock()
+        bot.vision.kibos_by_no = {"1": object(), "2": object()}
+        bot.vision.detect_screen_state.return_value = ScreenState.DEX_DETAIL
+        previous = np.zeros((84, 520, 3), dtype=np.uint8)
+        same_frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        switched_frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        bot._wait_dex_title_changed = Mock(side_effect=[(False, same_frame), (True, switched_frame)])
+        bot._wait_dex_detail_settled = Mock(return_value=same_frame)
+        bot.vision.inspect_dex_detail_bottom_strip.side_effect = [
+            (610, [831]),
+            (610, [831]),
+            (831, [1052]),
+        ]
+        bot.vision.read_dex_crop_title.return_value = ("", "")
+
+        frame, _ = bot._switch_dex_detail_card(previous, previous[:, :, 0], 610, 831, include_right_edge=False)
+        self.assertIs(frame, switched_frame)
+        self.assertEqual(bot.ctrl.click_ref.call_count, 2)
+
+    def test_restore_warehouse_kibo_waits_for_quick_team_slots_to_settle(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = Mock()
+        bot._emit_status = Mock()
+        overview, early, settled = object(), object(), object()
+        sprite = np.eye(59, 85, dtype=np.uint8) * 255
+        saved = WarehouseScanKibo(1, 5, (407, 672), {0, 1}, sprite)
+        bot._open_team_overview = Mock(return_value=overview)
+        bot._switch_to_preset_team = Mock(return_value=overview)
+        bot._open_quick_team = Mock(return_value=early)
+        bot._quick_team_frame = Mock(return_value=settled)
+        bot._leave_warehouse_quick_team = Mock()
+        # 首帧淡入只读到空槽，第二帧恢复为完整已占槽位，不应误报“编队槽位已变化”
+        bot.vision.read_quick_team_occupied_slots.side_effect = [set(), {0, 1}]
+
+        bot._restore_warehouse_scan_kibo(saved)
+        bot._leave_warehouse_quick_team.assert_called_once_with(settled, confirm=False)
+
+    def test_open_pause_menu_supports_pre_combat_and_cast_survives_single_frame_flicker(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.hk_esc = "esc"
+        bot.hk_skill = "q"
+        bot.ctrl = Mock()
+        bot.ctrl.prof = {"double_tap_prob": 0.0}
+        bot.vision = Mock()
+        pre_combat, pause, f1, f2, f3 = object(), object(), object(), object(), object()
+        bot.wait_for_states = Mock(side_effect=[
+            (ScreenState.DUNGEON_PRE_COMBAT, pre_combat),
+            (ScreenState.DUNGEON_PAUSE, pause),
+        ])
+        self.assertIs(bot._open_pause_menu(), pause)
+        bot.ctrl.press_key.assert_called_once_with("esc", post_delay=0.55)
+
+        bot._wait_for_skill_frame = Mock(side_effect=[f1, f2, f3])
+        bot.vision.is_kibo_skill_q_ready.side_effect = [(False, 0.0), (True, 0.9), (False, 0.1)]
+        self.assertTrue(bot._cast_kibo_skill_verified(0))
+
+    def test_run_recovers_from_transient_error_and_stops_on_non_recoverable_error(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = Mock(all_kibos=[object()])
+        bot.dex_store = Mock(last_warehouse_scan_at="2026-12-11 10:00:00")
+        bot.dex_store.has_valid_cache.return_value = True
+        bot.target_casts = 50
+        bot.auto_higher_tier = False
+        bot.extra_runs = 0
+        bot._emit_status = Mock()
+        bot.return_to_overworld = Mock()
+
+        task = SimpleNamespace(meta=SimpleNamespace(no="4", name="焰哞哞"))
+        bot.dex_store.get_pending_tasks.side_effect = [[task], [task], []]
+        bot._equip_pending_from_warehouse = Mock(side_effect=[RuntimeError("偶发界面切换超时"), [task]])
+        bot.enter_dungeon_with_preset_team = Mock()
+        bot.run_dungeon_skill_loop = Mock()
+
+        bot.run(max_batches=1)
+        bot.return_to_overworld.assert_called_once()
+        bot.enter_dungeon_with_preset_team.assert_called_once_with(current_batch=[task])
+        bot.run_dungeon_skill_loop.assert_called_once_with([task])
+
+        # 非可恢复配置错误应立即停止，不自动重试
+        bot.return_to_overworld.reset_mock()
+        bot.dex_store.get_pending_tasks.side_effect = [[task]]
+        bot._equip_pending_from_warehouse = Mock(
+            side_effect=RuntimeError("目标编队正在使用。换奇波前，请先在游戏中启用另一支探索队伍。")
+        )
+        with self.assertRaisesRegex(RuntimeError, "正在使用"):
+            bot.run(max_batches=1)
+        bot.return_to_overworld.assert_not_called()
+
+    def test_click_ref_skips_when_window_missing_and_keeps_still_when_jitter_false(self):
+        cap = Mock()
+        cap.ensure_foreground.return_value = None
+        ctrl = InputController(cap, stop_keys=["F10"], dry_run=False)
+        ctrl._send_mouse = Mock()
+        ctrl.sleep = Mock()
+        try:
+            ctrl.click_ref(100, 100, jitter=False)
+            ctrl._send_mouse.assert_not_called()
+
+            cap.ensure_foreground.return_value = WindowRect(1, "Game", 0, 0, 2560, 1440)
+            ctrl._wind_mouse_move = Mock()
+            ctrl.get_cursor_pos = Mock(return_value=(100, 100))
+            with patch("core.input_ctrl.random.random", return_value=0.0):
+                ctrl.click_ref(100, 100, jitter=False, post_delay=0.0)
+            # jitter=False 时只允许按下和抬起，不得在按住期间插入额外 MOVE 事件触发 ScrollRect 拖动
+            self.assertEqual(ctrl._send_mouse.call_count, 2)
+        finally:
+            ctrl.disarm_hotkeys()
+
+    def test_status_slots_treat_mount_as_available_and_homeland_as_occupied(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        y = KIBO_BOX_ROW_PILL_Y[0]
+        x_mount, x_home = KIBO_BOX_COL_X[1], KIBO_BOX_COL_X[4]
+        for x in (x_mount, x_home):
+            frame[y - 28 : y - 9, x - 72 : x + 53] = (224, 212, 195)
+            frame[y - 24 : y - 14, x - 49 : x - 38] = (165, 125, 85)
+        labels = [
+            (x_mount, y - 19, "骑乘中", 0.92, None),
+            (x_home, y - 19, "家国中", 0.88, None),
+        ]
+        home_slots, mount_slots = vision.read_kibo_box_status_slots(frame, [], labels=labels, all_slots=True)
+        self.assertEqual(home_slots, {(0, 4)})
+        self.assertEqual(mount_slots, {(0, 1)})
+        self.assertEqual(vision.read_kibo_box_pasture_slots(frame, [], labels=labels, all_slots=True), {(0, 4)})
+
+    def test_badged_mount_kibo_is_available_and_homeland_kibo_is_marked_home(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        k_mount = SimpleNamespace(no="126", name="烈豹")
+        k_home = SimpleNamespace(no="116", name="落星猫")
+        vision.all_kibos = [k_mount, k_home]
+        vision.kibos_by_no = {"126": k_mount, "116": k_home}
+        vision.abort_checker = None
+
+        frame = np.full((1440, 2560, 3), 150, dtype=np.uint8)
+        y = KIBO_BOX_ROW_PILL_Y[0]
+        x_mount, x_home = KIBO_BOX_COL_X[1], KIBO_BOX_COL_X[4]
+        for x in (x_mount, x_home):
+            frame[y - 28 : y - 9, x - 72 : x + 53] = (224, 212, 195)
+            frame[y - 24 : y - 14, x - 49 : x - 38] = (165, 125, 85)
+
+        vision.ocr_line = Mock(return_value=("", 0.0))
+        vision.ocr_roi = Mock(return_value=[
+            (x_mount, y - 19, "骑乘中", 0.94, None),
+            (x_home, y - 19, "家园中", 0.95, None),
+        ])
+
+        def fake_scores(_frame, meta, slots=None):
+            out = {}
+            for slot in (slots or []):
+                if slot == (0, 1):
+                    out[slot] = 0.78 if meta.no == "126" else 0.35
+                elif slot == (0, 4):
+                    out[slot] = 0.76 if meta.no == "116" else 0.32
+            return out
+
+        vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
+
+        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
+        self.assertEqual(avail, {"126"})
+        self.assertEqual(home, {"116"})
+        self.assertEqual(ambig, set())
+        self.assertEqual(unread, 0)
+
+        cards, occupied = vision.read_kibo_box_cards(frame, {"126", "116"})
+        self.assertEqual(cards, [("126", x_mount - 8, KIBO_BOX_ROW_SPRITE_Y[0])])
+        self.assertEqual(occupied, {"116"})
+
+    def test_noisy_empty_slot_not_unreadable_and_lookalike_only_marks_plausible_ambiguous(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        k83 = SimpleNamespace(no="83", name="霜刃狼")
+        k83a = SimpleNamespace(no="83A", name="乌尔")
+        k4 = SimpleNamespace(no="4", name="焰哞哞")
+        vision.all_kibos = [k83, k83a, k4]
+        vision.kibos_by_no = {"83": k83, "83A": k83a, "4": k4}
+        vision.abort_checker = None
+        vision.ocr_line = Mock(return_value=("", 0.0))
+        vision.ocr_roi = Mock(return_value=[])
+
+        frame = np.full((1440, 2560, 3), 180, dtype=np.uint8)
+        # 槽位 (0,0)：空槽但半透明背景有强棋盘格纹理（无深色名牌底板），不得误判为 unreadable
+        sx0, sy0 = KIBO_BOX_COL_X[0], KIBO_BOX_ROW_SPRITE_Y[0]
+        frame[sy0 - 25 : sy0 + 28 : 2, sx0 - 36 : sx0 + 28 : 2] = 40
+        # 槽位 (0,1)：有深色名牌底板，但在 83 / 83A 之间像素分差不足 -> 仅这 2 只进 ambiguous，unreadable 仍为 0
+        x1, y1 = KIBO_BOX_COL_X[1], KIBO_BOX_ROW_PILL_Y[0]
+        frame[y1 - 8 : y1 + 9, x1 - 42 : x1 + 28] = 45
+
+        def fake_scores(_frame, meta, slots=None):
+            return {
+                slot: (0.87 if meta.no == "83" else 0.76 if meta.no == "83A" else 0.20)
+                for slot in (slots or [])
+            }
+
+        vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
+        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
+        self.assertEqual(avail, set())
+        self.assertEqual(home, set())
+        self.assertEqual(ambig, {"83", "83A"})
+        self.assertEqual(unread, 0)
+
+    def test_warehouse_scan_auto_unlocks_evolved_form_and_marks_missing_juvenile(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.capture = Mock()
+        bot.ctrl = Mock()
+        bot._emit_status = Mock()
+        bot.target_casts = 50
+        k4 = SimpleNamespace(no="4", name="焰哞哞")
+        k5 = SimpleNamespace(no="5", name="焰牛牛")
+        bot.vision = Mock(all_kibos=[k4, k5], kibos_by_no={"4": k4, "5": k5})
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+
+        @contextmanager
+        def fake_screen():
+            yield frame, False
+
+        bot._warehouse_scan_screen = fake_screen
+        bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+        bot._enable_kibo_box_names = Mock(return_value=frame)
+        bot._turn_kibo_box_page = Mock(return_value=None)
+        bot._new_warehouse_reader = Mock(return_value=bot.vision)
+        # 幼年体 4 已进化不见了，仓库中实锤扫描到新形态 5（此前图鉴缓存为 owned=False）
+        bot.vision.read_kibo_box_inventory.return_value = ({"5"}, set(), set(), 0)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dex_status.json"
+            bot.dex_store = DexCatalogStore(path)
+            bot.dex_store.upsert_record("4", "焰哞哞", owned=True, current_casts=3)
+            bot.dex_store.upsert_record("5", "焰牛牛", owned=False, current_casts=0)
+            bot.dex_store.save()
+
+            summary = bot.scan_kibo_warehouse()
+            self.assertEqual(summary["missing"], 1)
+            self.assertEqual(summary["unreadable"], 0)
+            records = DexCatalogStore(path).records
+            self.assertTrue(records["4"]["missing_in_box"])
+            self.assertTrue(records["5"]["owned"])
+            self.assertFalse(records["5"]["missing_in_box"])
+            self.assertFalse(records["5"]["pasture_only"])
+
+    def test_grayscale_sprite_fallback_recovers_color_shifted_shiny_slot(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        k76 = SimpleNamespace(no="76", name="啵啵丁")
+        k71 = SimpleNamespace(no="71", name="小音浮")
+        vision.all_kibos = [k76, k71]
+        vision.kibos_by_no = {"76": k76, "71": k71}
+        vision.abort_checker = None
+        vision.ocr_line = Mock(return_value=("", 0.0))
+        vision.ocr_roi = Mock(return_value=[])
+
+        frame = np.full((1440, 2560, 3), 180, dtype=np.uint8)
+        x, y = KIBO_BOX_COL_X[7], KIBO_BOX_ROW_PILL_Y[2]
+        frame[y - 8 : y + 9, x - 42 : x + 28] = 45
+
+        def fake_scores(_frame, meta, slots=None, grayscale=False):
+            if not grayscale:
+                # 异色导致彩色匹配分过低
+                return {slot: (0.42 if meta.no == "76" else 0.39) for slot in (slots or [])}
+            # 灰度结构匹配分显著领先
+            return {slot: (0.84 if meta.no == "76" else 0.56) for slot in (slots or [])}
+
+        vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
+        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
+        self.assertEqual(avail, {"76"})
+        self.assertEqual(home, set())
+        self.assertEqual(ambig, set())
+        self.assertEqual(unread, 0)
+
+    def test_detect_screen_state_falls_back_to_overworld_hud_on_noisy_background(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        vision.ocr = object()
+        vision.is_dungeon_defeat = Mock(return_value=False)
+        vision.is_dungeon_results = Mock(return_value=False)
+        vision.is_kibo_sort_modal = Mock(return_value=False)
+        vision.match_ui_template = Mock(
+            side_effect=lambda _f, name, _roi=None: (0.58, (2410, 235)) if name == "overworld_team_L_badge" else (0.10, (0, 0))
+        )
+        vision.ocr_roi = Mock(return_value=[
+            (2404, 870, "骑乘", 0.95, None),
+            (2394, 968, "星结奇波", 0.99, None),
+        ])
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        self.assertEqual(vision.detect_screen_state(frame), ScreenState.OVERWORLD)
+
+    def test_prepare_warehouse_scan_detaches_when_all_three_kibos_share_same_box(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = Mock()
+        p1, p2, p3 = (601, 672), (803, 672), (997, 672)
+        initial, detached = object(), object()
+        bot._select_quick_team_slot = Mock(return_value=initial)
+        bot._confirm_kibo_box_number = Mock(return_value=(1, initial))
+        bot._quick_team_frame = Mock(return_value=detached)
+        bot.vision.read_kibo_box_number.return_value = 1
+        # 初始 3 个槽位的奇波都在第 1 屋，点击第一张暗卡后成功卸下第 0 槽
+        bot.vision.read_quick_team_occupied_slots.side_effect = [{0, 1, 2}, {1, 2}, {1, 2}]
+        bot.vision.read_quick_team_equipped_cards.side_effect = [
+            {p1, p2, p3}, {p1, p2, p3}, {p1, p2, p3},  # 3 个槽位首轮筛查均 len(cards)==3
+            {p1, p2, p3},                              # 二轮进入多卡同页暂卸
+            {p2, p3}, {p2, p3},                        # 点击 p1 后连续 2 帧确认已卸下
+        ]
+        bot._warehouse_card_sprite = Mock(return_value=np.ones((59, 85), dtype=np.uint8))
+
+        last, saved = bot._prepare_warehouse_scan_kibo(initial)
+        self.assertIs(last, detached)
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved.slot, 0)
+        self.assertEqual(saved.box, 1)
+        self.assertEqual(saved.point, p1)
+        bot.ctrl.click_ref.assert_called_once_with(*p1, jitter=False, post_delay=0.45)
+
+    def test_large_warehouse_with_two_unreadable_slots_still_updates_home_and_missing(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.capture = Mock()
+        bot.ctrl = Mock()
+        bot._emit_status = Mock()
+        bot.target_casts = 50
+        k1 = SimpleNamespace(no="1", name="小芽狐")
+        k2 = SimpleNamespace(no="2", name="蓬尾狐")
+        k4 = SimpleNamespace(no="4", name="焰哞哞")
+        bot.vision = Mock(all_kibos=[k1, k2, k4], kibos_by_no={"1": k1, "2": k2, "4": k4})
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+
+        @contextmanager
+        def fake_screen():
+            yield frame, False
+
+        bot._warehouse_scan_screen = fake_screen
+        bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+        bot._enable_kibo_box_names = Mock(return_value=frame)
+        # 模拟 4 页小屋扫描，第 1 页和第 4 页各残留 1 个未识别槽位（总 unreadable=2）
+        bot._turn_kibo_box_page = Mock(side_effect=[frame, frame, frame, None])
+        bot._new_warehouse_reader = Mock(return_value=bot.vision)
+        bot.vision.read_kibo_box_inventory.side_effect = [
+            ({"1"}, set(), set(), 1),
+            (set(), {"4"}, set(), 0),
+            (set(), set(), set(), 0),
+            (set(), set(), set(), 1),
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dex_status.json"
+            bot.dex_store = DexCatalogStore(path)
+            bot.dex_store.upsert_record("1", "小芽狐", owned=True)
+            bot.dex_store.upsert_record("2", "蓬尾狐", owned=True)
+            bot.dex_store.upsert_record("4", "焰哞哞", owned=True)
+            bot.dex_store.save()
+
+            summary = bot.scan_kibo_warehouse()
+            self.assertEqual(summary["pages"], 4)
+            self.assertEqual(summary["unreadable"], 2)
+            self.assertEqual(summary["home"], 1)
+            self.assertEqual(summary["missing"], 1)
+            self.assertEqual(summary["unresolved"], 0)
+            records = DexCatalogStore(path).records
+            self.assertTrue(records["4"]["pasture_only"])
+            self.assertTrue(records["2"]["missing_in_box"])
+
+    def test_partial_warehouse_range_updates_recognized_only_without_marking_missing(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.capture = Mock()
+        bot.ctrl = Mock()
+        bot._emit_status = Mock()
+        bot.target_casts = 50
+        bot.kibo_box_start = 3
+        bot.kibo_box_end = 4
+        k1 = SimpleNamespace(no="1", name="小芽狐")
+        k2 = SimpleNamespace(no="2", name="蓬尾狐")
+        k4 = SimpleNamespace(no="4", name="焰哞哞")
+        k9 = SimpleNamespace(no="9", name="彩蝶")
+        bot.vision = Mock(all_kibos=[k1, k2, k4, k9], kibos_by_no={"1": k1, "2": k2, "4": k4, "9": k9})
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        started_with = []
+
+        @contextmanager
+        def fake_screen(start_box: int = 1):
+            started_with.append(start_box)
+            yield frame, False
+
+        bot._warehouse_scan_screen = fake_screen
+        bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+        bot._enable_kibo_box_names = Mock(return_value=frame)
+        # 指定 3~4 屋：第 3 屋翻到第 4 屋后，不再调用向第 5 屋翻页
+        bot._turn_kibo_box_page = Mock(side_effect=[frame])
+        bot._new_warehouse_reader = Mock(return_value=bot.vision)
+        bot.vision.read_kibo_box_inventory.side_effect = [
+            ({"1", "9"}, set(), set(), 0),
+            (set(), {"4"}, set(), 0),
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dex_status.json"
+            bot.dex_store = DexCatalogStore(path)
+            bot.dex_store.upsert_record("1", "小芽狐", owned=True, missing_in_box=True)
+            bot.dex_store.upsert_record("2", "蓬尾狐", owned=True)
+            bot.dex_store.upsert_record("4", "焰哞哞", owned=True)
+            bot.dex_store.save()
+
+            summary = bot.scan_kibo_warehouse()
+            self.assertEqual(started_with, [3])
+            self.assertEqual(summary["pages"], 2)
+            self.assertEqual(summary["restored"], 1)
+            self.assertEqual(summary["home"], 1)
+            self.assertEqual(summary["missing"], 0)
+            self.assertEqual(summary["unresolved"], 1)
+            bot._turn_kibo_box_page.assert_called_once()
+            records = DexCatalogStore(path).records
+            self.assertFalse(records["1"]["missing_in_box"])
+            self.assertTrue(records["4"]["pasture_only"])
+            self.assertTrue(records["9"]["owned"])
+            # 第 2 只不在第 3~4 屋内，局部扫描绝不能误标为小屋暂缺
+            self.assertFalse(records["2"]["missing_in_box"])
+
+    def test_large_warehouse_dynamic_unreadable_threshold(self):
+        for total_unreadable, expect_missing in [(8, 1), (12, 0)]:
+            with self.subTest(total_unreadable=total_unreadable):
+                bot = AzurKiboBot.__new__(AzurKiboBot)
+                bot.capture = Mock()
+                bot.ctrl = Mock()
+                bot._emit_status = Mock()
+                bot.target_casts = 50
+                bot.kibo_box_start = 0
+                bot.kibo_box_end = 0
+                k1 = SimpleNamespace(no="1", name="小芽狐")
+                k2 = SimpleNamespace(no="2", name="蓬尾狐")
+                k4 = SimpleNamespace(no="4", name="焰哞哞")
+                bot.vision = Mock(all_kibos=[k1, k2, k4], kibos_by_no={"1": k1, "2": k2, "4": k4})
+                frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+
+                @contextmanager
+                def fake_screen():
+                    yield frame, False
+
+                bot._warehouse_scan_screen = fake_screen
+                bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+                bot._enable_kibo_box_names = Mock(return_value=frame)
+                bot._turn_kibo_box_page = Mock(side_effect=[frame] * 19 + [None])
+                bot._new_warehouse_reader = Mock(return_value=bot.vision)
+                page_results = [(set(), set(), set(), 0) for _ in range(20)]
+                page_results[0] = ({"1"}, {"4"}, set(), total_unreadable)
+                bot.vision.read_kibo_box_inventory.side_effect = page_results
+
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "dex_status.json"
+                    bot.dex_store = DexCatalogStore(path)
+                    bot.dex_store.upsert_record("1", "小芽狐", owned=True)
+                    bot.dex_store.upsert_record("2", "蓬尾狐", owned=True)
+                    bot.dex_store.upsert_record("4", "焰哞哞", owned=True)
+                    bot.dex_store.save()
+
+                    summary = bot.scan_kibo_warehouse()
+                    self.assertEqual(summary["pages"], 20)
+                    self.assertEqual(summary["home"], 1)
+                    self.assertEqual(summary["missing"], expect_missing)
+                    records = DexCatalogStore(path).records
+                    self.assertTrue(records["4"]["pasture_only"])
+                    self.assertEqual(records["2"]["missing_in_box"], bool(expect_missing))
+
+    def test_web_config_validates_kibo_box_range(self):
+        import web_ui
+
+        with tempfile.TemporaryDirectory() as directory:
+            mgr = web_ui.BotRuntimeManager.__new__(web_ui.BotRuntimeManager)
+            mgr.cfg_path = Path(directory) / "config.json"
+            mgr.config = {
+                "target_skill_casts": 50,
+                "team_preset_number": 10,
+                "kibo_box_start": 0,
+                "kibo_box_end": 0,
+                "show_progress_overlay": True,
+                "hotkeys": {"open_team": "l", "dismount": "t", "kibo_skill": "q", "move_forward": "w", "emergency_stop": ["F10"]},
+            }
+            mgr.bot = SimpleNamespace(reload_config=Mock())
+            mgr.running = False
+
+            mgr.save_config({"kibo_box_start": None, "kibo_box_end": None})
+            self.assertIsNone(mgr.config["kibo_box_start"])
+            self.assertIsNone(mgr.config["kibo_box_end"])
+
+            mgr.save_config({"kibo_box_start": 3, "kibo_box_end": 10})
+            self.assertEqual(mgr.config["kibo_box_start"], 3)
+            self.assertEqual(mgr.config["kibo_box_end"], 10)
+
+            with self.assertRaises(ValueError):
+                mgr.save_config({"kibo_box_start": 10, "kibo_box_end": 3})
+            with self.assertRaises(ValueError):
+                mgr.save_config({"kibo_box_start": 0, "kibo_box_end": None})
+            with self.assertRaises(ValueError):
+                mgr.save_config({"kibo_box_start": -1, "kibo_box_end": None})
+
+
+if __name__ == "__main__":
+    unittest.main()
