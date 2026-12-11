@@ -230,11 +230,12 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
       <summary>诊断与维护</summary>
       <div class="utility">
         <button class="btn" onclick="grabPreview()" title="预览助手看到的游戏画面，可保存已遮挡 UID 的图片。">画面诊断</button>
+        <a class="btn" href="/api/logs/export" download style="text-decoration:none;display:block" title="导出脱敏后的运行日志与环境信息，方便反馈排查问题。">导出错误日志</a>
         <button class="btn" onclick="openUpdateDialog(true)" title="检查 GitHub 是否有新版本，可一键更新并保留个人数据。">检查更新</button>
         <button class="btn" onclick="clearDexCache()" title="删除助手的本地记录，下次开始时重新扫描图鉴和小屋。">清空图鉴缓存</button>
       </div>
     </details>
-    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.0</span></div>
+    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.1</span></div>
   </aside>
   <section class="workspace" aria-labelledby="catalogTitle">
     <header class="workspace-header">

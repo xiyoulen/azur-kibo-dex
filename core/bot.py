@@ -2186,12 +2186,16 @@ class AzurKiboBot:
 
             entry = tab = None
             if state == ScreenState.COMMISSION_PAGE:
-                entry = locate(frame, "日渡尘影", (2060, 650, 2410, 810))
+                entry = locate(frame, "日渡尘影", (120, 260, 2460, 1240))
                 if entry is None and not entry_attempts:
-                    tab = locate(frame, "星协集会", (1340, 1335, 1630, 1425))
+                    tab = locate(frame, "星协集会", (400, 1310, 2200, 1435))
             if (entry is not None and previous_entry is not None and math.dist(entry, previous_entry) <= 4
                     and entry_attempts < 3 and now >= entry_retry_at):
-                self.ctrl.click_ref(2180, 830, jitter=False, post_delay=0.65, box_w=180, box_h=170)
+                if 2060 <= entry[0] <= 2410 and 650 <= entry[1] <= 810:
+                    click_pt = (2180, 830)
+                else:
+                    click_pt = (entry[0], min(1260, entry[1] + 90))
+                self.ctrl.click_ref(*click_pt, jitter=False, post_delay=0.65, box_w=180, box_h=170)
                 if not entry_attempts:
                     deadline = time.perf_counter() + PAGE_TRANSITION_TIMEOUT
                 entry_attempts += 1
@@ -2317,9 +2321,22 @@ class AzurKiboBot:
         state, frame = self.wait_for_states({ScreenState.RIDU_HUB, ScreenState.STAGE_CARDS}, timeout=3.0)
         if state != ScreenState.RIDU_HUB:
             return state, frame
+
+        def click_branch(current: np.ndarray) -> None:
+            point = (520, 780)
+            try:
+                for cx, cy, txt, conf, _ in self.vision.ocr_roi(current, (120, 320, 2440, 1260)):
+                    norm = "".join(txt.split())
+                    if conf >= 0.60 and DUNGEON_BRANCH[:2] in norm and not re.search(r"[IⅠ1-9V]+$", norm):
+                        point = (cx, cy)
+                        break
+            except Exception:
+                pass
+            self.ctrl.click_ref(*point, jitter=False, post_delay=0.40)
+
         return self._run_one_way_transition(
             frame, ScreenState.RIDU_HUB, {ScreenState.STAGE_CARDS},
-            lambda _: self.ctrl.click_ref(520, 780, jitter=False, post_delay=0.40),
+            click_branch,
             timeout=PAGE_TRANSITION_TIMEOUT,
         )
 

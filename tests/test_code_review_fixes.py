@@ -689,6 +689,68 @@ class CodeReviewFixTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mgr.save_config({"kibo_box_start": -1, "kibo_box_end": None})
 
+    def test_export_diagnostic_log_includes_tail_and_sanitizes_sensitive_info(self):
+        import web_ui
+
+        with tempfile.TemporaryDirectory() as directory:
+            log_dir = Path(directory)
+            (log_dir / "runtime.log").write_text(
+                "[12:00:00] [ERROR] path=C:\\Users\\Alice\\Desktop\\test UID:14517474266 boom\n",
+                encoding="utf-8",
+            )
+            fake_mgr = SimpleNamespace(
+                running=False,
+                task_type="idle",
+                live_state={"phase": "出错", "detail": "未能进入副本"},
+                config={"target_skill_casts": 50, "team_preset_number": 8, "hotkeys": {"open_team": "l"}},
+                bot=SimpleNamespace(
+                    capture=SimpleNamespace(find_game_window=lambda: None),
+                    dex_store=SimpleNamespace(records={}, last_scan_at="", last_warehouse_scan_at=""),
+                ),
+            )
+            text = web_ui.build_diagnostic_log_text(fake_mgr, log_dir=log_dir)
+            self.assertIn("星临图志助手 诊断日志", text)
+            self.assertIn("C:\\Users\\<user>\\Desktop\\test", text)
+            self.assertIn("UID:<hidden>", text)
+            self.assertNotIn("Alice", text)
+            self.assertNotIn("14517474266", text)
+
+            with patch.object(web_ui, "get_mgr", return_value=fake_mgr), patch.object(web_ui, "LOG_DIR", log_dir):
+                resp = web_ui.app.test_client().get("/api/logs/export")
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("attachment;", resp.headers.get("Content-Disposition", ""))
+            self.assertIn("未能进入副本", resp.data.decode("utf-8-sig"))
+
+    def test_ridu_hub_ocr_fallback_and_dynamic_clicks(self):
+        # 1. ridu_hub_center 失配时，通过页面主体出现「塑流圜影」且左上角非关卡标题兜底识别为 RIDU_HUB
+        ve = VisionEngine.__new__(VisionEngine)
+        ve.ocr = object()
+        ve.match_ui_template = Mock(side_effect=lambda frame, name, roi: (0.90, (100, 50)) if name == "ridu_header" else (0.20, None))
+        ve.ocr_roi = Mock(side_effect=lambda frame, roi: [] if roi == (80, 100, 560, 230) else [(1280, 740, "塑流圜影", 0.92, [])])
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        self.assertEqual(ve.detect_screen_state(frame), ScreenState.RIDU_HUB)
+
+        # 2. _open_fixed_dungeon_branch 动态点击 OCR 定位到的居中「塑流圜影」入口
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = Mock()
+        bot.vision.ocr_roi.return_value = [(1280, 740, "塑流圜影", 0.94, [])]
+        hub, cards = object(), object()
+        bot.wait_for_states = Mock(side_effect=[(ScreenState.RIDU_HUB, hub), (ScreenState.STAGE_CARDS, cards)])
+        self.assertEqual(bot._open_fixed_dungeon_branch(), (ScreenState.STAGE_CARDS, cards))
+        bot.ctrl.click_ref.assert_called_once_with(1280, 740, jitter=False, post_delay=0.40)
+
+        # 3. 委托页「日渡尘影」卡片偏左时，宽 ROI 仍能定位并按卡片相对位置点击
+        bot2 = AzurKiboBot.__new__(AzurKiboBot)
+        bot2.ctrl = Mock()
+        bot2.vision = Mock()
+        c1, c2, h2 = object(), object(), object()
+        bot2.grab_frame = Mock(side_effect=[c2, h2])
+        bot2.vision.detect_screen_state.side_effect = lambda f: ScreenState.RIDU_HUB if f is h2 else ScreenState.COMMISSION_PAGE
+        bot2.vision.ocr_roi.side_effect = lambda f, roi: [(1200, 700, "日渡尘影", 0.95, [])] if roi == (120, 260, 2460, 1240) else []
+        self.assertEqual(bot2._enter_ridu_from_commissions(c1), (ScreenState.RIDU_HUB, h2))
+        bot2.ctrl.click_ref.assert_called_once_with(1200, 790, jitter=False, post_delay=0.65, box_w=180, box_h=170)
+
 
 if __name__ == "__main__":
     unittest.main()

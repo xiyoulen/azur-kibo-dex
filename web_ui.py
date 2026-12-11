@@ -10,6 +10,8 @@ import json
 import logging
 from logging.handlers import RotatingFileHandler
 import os
+import platform
+import re
 import socket
 import subprocess
 import sys
@@ -653,6 +655,66 @@ def api_update_apply():
 
     threading.Thread(target=_run_update, args=(info,), daemon=True, name="app-updater").start()
     return jsonify({"ok": True, "msg": "已开始下载更新包，校验通过后会自动重启。"})
+
+
+def _sanitize_log_text(text: str) -> str:
+    text = re.sub(r"([A-Za-z]:\\Users\\)[^\\\r\n]+", r"\1<user>", text)
+    text = re.sub(r"(UID\s*[:：=]?\s*)\d{6,}", r"\1<hidden>", text, flags=re.IGNORECASE)
+    return text
+
+
+def _read_log_tail(path: Path, max_lines: int = 400) -> str:
+    if not path.is_file():
+        return ""
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    return "\n".join(lines[-max_lines:])
+
+
+def build_diagnostic_log_text(mgr: BotRuntimeManager, log_dir: Path = LOG_DIR) -> str:
+    rect = None
+    try:
+        rect = mgr.bot.capture.find_game_window()
+    except Exception:
+        rect = None
+    win_desc = f"{rect.title} ({rect.client_width}x{rect.client_height})" if rect is not None else "未检测到"
+    cfg = mgr.config or {}
+    ds = getattr(mgr.bot, "dex_store", None)
+    header_lines = [
+        "=== 星临图志助手 诊断日志 ===",
+        f"导出时间: {time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"助手版本: v{APP_VERSION} ({'便携版EXE' if getattr(sys, 'frozen', False) else '源码运行'})",
+        f"管理员权限: {'是' if is_admin() else '否'}",
+        f"系统环境: {platform.platform()}",
+        f"游戏窗口: {win_desc}",
+        f"当前状态: running={mgr.running} task={mgr.task_type} phase={mgr.live_state.get('phase', '')}",
+        f"状态详情: {mgr.live_state.get('detail', '')}",
+        f"刷取配置: target={cfg.get('target_skill_casts')} team={cfg.get('team_preset_number')} box_range={cfg.get('kibo_box_start')}~{cfg.get('kibo_box_end')} overlay={cfg.get('show_progress_overlay')}",
+        f"快捷键: {json.dumps(cfg.get('hotkeys', {}), ensure_ascii=False)}",
+        f"图鉴缓存: records={len(ds.records) if ds else 0} last_dex={getattr(ds, 'last_scan_at', '')} last_box={getattr(ds, 'last_warehouse_scan_at', '')}",
+        "",
+        "=== runtime.log (最近 400 行) ===",
+        _read_log_tail(log_dir / "runtime.log", max_lines=400) or "(暂无运行日志)",
+    ]
+    stderr_tail = _read_log_tail(log_dir / "webui_stderr.log", max_lines=120)
+    if stderr_tail.strip():
+        header_lines.extend(["", "=== webui_stderr.log (最近 120 行) ===", stderr_tail])
+    return _sanitize_log_text("\n".join(header_lines) + "\n")
+
+
+@app.route("/api/logs/export", methods=["GET"])
+def api_export_logs():
+    mgr = get_mgr()
+    content = build_diagnostic_log_text(mgr, log_dir=LOG_DIR)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    return send_file(
+        BytesIO(content.encode("utf-8-sig")),
+        mimetype="text/plain; charset=utf-8",
+        as_attachment=True,
+        download_name=f"星临图志助手-日志-{stamp}.txt",
+    )
 
 
 @app.route("/api/progress/reset", methods=["POST"])

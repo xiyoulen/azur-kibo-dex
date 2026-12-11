@@ -355,7 +355,7 @@ class VisionEngine:
         sc_ridu, _ = self.match_ui_template(frame, "ridu_header", (25, 15, 260, 115))
         if sc_ridu > 0.74:
             sc_hub, _ = self.match_ui_template(frame, "ridu_hub_center", (1040, 480, 1520, 800))
-            if sc_hub > 0.65:
+            if sc_hub > 0.65 or self._looks_like_ridu_hub_by_ocr(frame):
                 return ScreenState.RIDU_HUB
             return ScreenState.STAGE_CARDS
 
@@ -372,6 +372,19 @@ class VisionEngine:
                 return ScreenState.OVERWORLD
 
         return ScreenState.UNKNOWN
+
+    def _looks_like_ridu_hub_by_ocr(self, frame: np.ndarray) -> bool:
+        """兜底识别日渡尘影主页：适配未解锁限时深渊或赛季横幅变化导致 ridu_hub_center 失配的情况。"""
+        if getattr(self, "ocr", None) is None:
+            return False
+        hdr_txt = "".join(t for _, _, t, _, _ in self.ocr_roi(frame, (80, 100, 560, 230)))
+        if "塑流" in hdr_txt:
+            return False
+        for _, _, txt, conf, _ in self.ocr_roi(frame, (120, 320, 2440, 1260)):
+            norm = "".join(txt.split())
+            if conf >= 0.60 and "塑流" in norm and not re.search(r"[IⅠ12345V]+$", norm):
+                return True
+        return False
 
     # -------------------- 模块一：星临图志（奇波图鉴）识别 --------------------
 
