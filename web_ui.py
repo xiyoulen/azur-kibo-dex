@@ -329,13 +329,13 @@ class BotRuntimeManager:
                         self._on_bot_status({"phase": "扫描奇波小屋", "detail": "将检查小屋的所有页面。", "current_batch": []})
                         summary = self.bot.scan_kibo_warehouse()
                         detail = (f"已检查 {summary['pages']} 页。重新找到 {summary['restored']} 种，"
-                                  f"小屋里未找到 {summary['missing']} 种，另有 {summary['home']} 种在家园中。")
+                                  f"小屋里未找到 {summary['missing']} 种。")
                         if summary['unresolved']:
                             detail += f"有 {summary['unresolved']} 种暂无法确认，保留上次记录。"
                         self._on_bot_status({"phase": "奇波小屋扫描完成", "detail": detail})
                         logger.info(
-                            "小屋扫描完成。页数=%d 重新找到=%d 小屋暂缺=%d 家园占用=%d 未确认=%d 未识别槽位=%d",
-                            summary["pages"], summary["restored"], summary["missing"], summary["home"],
+                            "小屋扫描完成。页数=%d 重新找到=%d 小屋暂缺=%d 未确认=%d 未识别槽位=%d",
+                            summary["pages"], summary["restored"], summary["missing"],
                             summary["unresolved"], summary["unreadable"],
                         )
                         return
@@ -460,9 +460,7 @@ def api_kibos():
     for km in mgr.bot.vision.all_kibos:
         rec = ds.records.get(km.no)
         casts = int(rec.get("current_casts", 0)) if rec else 0
-        if rec and rec.get("owned") and rec.get("pasture_only"):
-            st = "pasture_only"
-        elif km.no in active_nos and mgr.running:
+        if km.no in active_nos and mgr.running:
             st = "active"
         elif rec is None:
             st = "unscanned"
@@ -736,8 +734,7 @@ def api_reset_progress():
         else:
             for rec in ds.records.values():
                 rec["missing_in_box"] = False
-                rec["pasture_only"] = False
-            logger.info("已重置小屋暂缺和家园占用标记。")
+            logger.info("已重置小屋暂缺标记。")
         ds.save()
     return jsonify({"ok": True})
 

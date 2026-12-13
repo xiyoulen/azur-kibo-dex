@@ -85,7 +85,7 @@ class DexCatalogStore:
         self.last_scan_at: str = ""
         self.last_warehouse_scan_at: str = ""
         # key = NO.编号大写 (如 "1", "4", "11A")
-        # 每条记录保存图鉴进度及小屋暂缺、家园占用标记。
+        # 每条记录保存图鉴进度及小屋暂缺标记。
         self.records: dict[str, dict] = {}
         self.load()
 
@@ -105,6 +105,8 @@ class DexCatalogStore:
             self.last_warehouse_scan_at = str(data.get("last_warehouse_scan_at") or "")
             raw_recs = data.get("records", {})
             self.records = {str(k).upper(): dict(v) for k, v in raw_recs.items()}
+            for record in self.records.values():
+                record.pop("pasture_only", None)
         except Exception as exc:
             logger.warning("读取图鉴缓存失败，使用空记录。错误=%s", exc)
             self.dex_scan_completed = False
@@ -139,11 +141,12 @@ class DexCatalogStore:
         current_casts: int = 0,
         displayed_target: int = 50,
         missing_in_box: Optional[bool] = None,
-        pasture_only: Optional[bool] = None,
         reward_progress: Optional[dict[str, str]] = None,
+        box_pages: Optional[list[int]] = None,
     ) -> None:
         key = no.upper()
         prev = self.records.get(key, {})
+        missing_flag = prev.get("missing_in_box", False) if missing_in_box is None else bool(missing_in_box)
         self.records[key] = {
             "no": key,
             "name": name or prev.get("name", ""),
@@ -151,11 +154,15 @@ class DexCatalogStore:
             "is_completed": bool(is_completed),
             "current_casts": int(current_casts),
             "displayed_target": int(displayed_target),
-            "missing_in_box": prev.get("missing_in_box", False) if missing_in_box is None else bool(missing_in_box),
-            "pasture_only": prev.get("pasture_only", False) if pasture_only is None else pasture_only,
+            "missing_in_box": missing_flag,
         }
         if owned and (rewards := {**prev.get("reward_progress", {}), **(reward_progress or {})}):
             self.records[key]["reward_progress"] = rewards
+        pages_src = prev.get("box_pages") if box_pages is None else box_pages
+        if owned and not missing_flag and pages_src:
+            cleaned = sorted({int(p) for p in pages_src if int(p) > 0})
+            if cleaned:
+                self.records[key]["box_pages"] = cleaned
 
     @staticmethod
     def is_record_completed(rec: dict, target_casts: int, *, auto_higher_tier: bool = False) -> bool:
@@ -187,7 +194,7 @@ class DexCatalogStore:
                 continue
             if not rec.get("owned", False):
                 continue
-            if rec.get("missing_in_box") or rec.get("pasture_only"):
+            if rec.get("missing_in_box"):
                 continue
             if self.is_record_completed(rec, target_casts, auto_higher_tier=auto_higher_tier):
                 continue
@@ -935,7 +942,6 @@ class AzurKiboBot:
                         current_casts=0,
                         displayed_target=self.target_casts,
                         missing_in_box=False,
-                        pasture_only=False,
                     )
 
             owned_total = completed_count + pending_count
@@ -1608,7 +1614,7 @@ class AzurKiboBot:
             self._emit_status("扫描奇波小屋", f"正在打开奇波小屋（范围：{range_desc}）。")
         self.capture.ensure_foreground()
         available: set[str] = set()
-        home: set[str] = set()
+        available_pages: dict[str, set[int]] = {}
         ambiguous: set[str] = set()
         unreadable = 0
         box_number = effective_start
@@ -1616,7 +1622,7 @@ class AzurKiboBot:
         local = threading.local()
         shared_templates: dict[str, list[np.ndarray]] = {}
 
-        def read_page(snapshot: np.ndarray) -> tuple[set[str], set[str], set[str], int]:
+        def read_page(snapshot: np.ndarray) -> tuple[set[str], set[str], int]:
             self.ctrl.check_stop()
             if not hasattr(local, "reader"):
                 reader = self._new_warehouse_reader()
@@ -1659,11 +1665,12 @@ class AzurKiboBot:
                 while not job.done():
                     self._emit_status("核对小屋名单", f"已核对 {sum(task.done() for _, task in jobs)} / {scanned_pages} 页。")
                     self.ctrl.sleep(0.15)
-                page_available, page_home, page_ambiguous, page_unreadable = job.result()
+                page_available, page_ambiguous, page_unreadable = job.result()
                 if page_unreadable:
                     logger.info("奇波小屋第 %d 屋仍有 %d 个未识别槽位。", page_no, page_unreadable)
                 available.update(page_available)
-                home.update(page_home)
+                for found_no in page_available:
+                    available_pages.setdefault(found_no, set()).add(page_no)
                 ambiguous.update(page_ambiguous)
                 unreadable += page_unreadable
         finally:
@@ -1675,14 +1682,13 @@ class AzurKiboBot:
             kibos_by_no = {}
         default_target = int(getattr(self, "target_casts", 50))
         discovered = 0
-        for no in sorted(available | home, key=VisionEngine._fallback_sort_key):
+        for no in sorted(available, key=VisionEngine._fallback_sort_key):
             rec = staged_store.records.get(no)
             if rec is not None and rec.get("owned"):
                 continue
             meta = kibos_by_no.get(no)
             if meta is None and rec is None:
                 continue
-            in_home_only = no in home and no not in available
             staged_store.upsert_record(
                 no=no,
                 name=(meta.name if meta is not None else rec.get("name", "")),
@@ -1691,39 +1697,43 @@ class AzurKiboBot:
                 current_casts=0,
                 displayed_target=default_target,
                 missing_in_box=False,
-                pasture_only=in_home_only,
             )
             discovered += 1
             logger.info(
-                "小屋扫描发现未记录的新获取奇波，已自动同步为已获取。编号=NO.%s 名称=%s 家园占用=%s",
-                no, meta.name if meta is not None else rec.get("name", ""), in_home_only,
+                "小屋扫描发现未记录的新获取奇波，已自动同步为已获取。编号=NO.%s 名称=%s",
+                no, meta.name if meta is not None else rec.get("name", ""),
             )
-        restored = missing = home_only = unresolved = 0
+        restored = missing = unresolved = 0
         # 指定了部分小屋范围时，只用识别出的内容更新图鉴，不将未扫到的奇波标为「小屋暂缺」；
         # 全仓扫描时按页数动态放宽容错阈值（如 20 屋允许 <=10 个未识别，30 屋允许 <=15 个），
-        # 且任何情况下只要识别到可用/家园占用都会立即更新对应奇波状态。
         block_missing = (
             (not full_range)
             or (unreadable > 0 and scanned_pages <= 3)
             or unreadable > max(6, scanned_pages // 2)
         )
+        scanned_end = effective_start + scanned_pages - 1
         for no, rec in staged_store.records.items():
             if not rec.get("owned"):
                 continue
             if no in available:
-                restored += int(bool(rec.get("missing_in_box") or rec.get("pasture_only")))
-                rec["missing_in_box"] = rec["pasture_only"] = False
+                restored += int(bool(rec.get("missing_in_box")))
+                rec["missing_in_box"] = False
+                found_pages = available_pages.get(no, set())
+                if full_range:
+                    rec["box_pages"] = sorted(found_pages)
+                else:
+                    kept = {
+                        int(p) for p in (rec.get("box_pages") or ())
+                        if int(p) > 0 and not (effective_start <= int(p) <= scanned_end)
+                    }
+                    rec["box_pages"] = sorted(kept | found_pages)
             elif no in ambiguous:
                 unresolved += 1
-            elif no in home:
-                rec["pasture_only"] = True
-                rec["missing_in_box"] = False
-                home_only += 1
             elif block_missing:
                 unresolved += 1
             else:
-                rec["pasture_only"] = False
                 rec["missing_in_box"] = True
+                rec.pop("box_pages", None)
                 missing += 1
         if discovered:
             logger.info("本次小屋扫描共自动点亮 %d 只新获取/新进化奇波。", discovered)
@@ -1732,7 +1742,7 @@ class AzurKiboBot:
         self.dex_store = staged_store
         return {
             "pages": scanned_pages, "restored": restored, "missing": missing,
-            "home": home_only, "unresolved": unresolved, "unreadable": unreadable,
+            "unresolved": unresolved, "unreadable": unreadable,
         }
 
     def _new_warehouse_reader(self) -> VisionEngine:
@@ -1960,7 +1970,35 @@ class AzurKiboBot:
             self.return_to_overworld()
         return equipped
 
-    def _equip_pending_from_warehouse(self, pending: list[KiboFarmTask]) -> list[KiboFarmTask]:
+    def _pick_equip_start_page(self, pending: list[KiboFarmTask]) -> tuple[int, set[str]]:
+        """从已记录的 box_pages 中选取最小的待刷奇波页码，跳过前面已满的小屋。"""
+        dex_store = getattr(self, "dex_store", None)
+        records = getattr(dex_store, "records", None)
+        if not isinstance(records, dict):
+            return 1, set()
+        min_page: int | None = None
+        pages_by_no: dict[str, list[int]] = {}
+        for task in pending:
+            rec = records.get(task.meta.no)
+            if not isinstance(rec, dict):
+                continue
+            pages = [int(p) for p in (rec.get("box_pages") or ()) if int(p) > 0]
+            if pages:
+                pages_by_no[task.meta.no] = pages
+                first = min(pages)
+                if min_page is None or first < min_page:
+                    min_page = first
+        if min_page is None:
+            return 1, set()
+        expected = {no for no, pages in pages_by_no.items() if min_page in pages}
+        return min_page, expected
+
+    def _equip_pending_from_warehouse(
+        self,
+        pending: list[KiboFarmTask],
+        *,
+        allow_rescan: bool = True,
+    ) -> list[KiboFarmTask]:
         self._emit_status("更换队伍奇波", "正在准备本轮刷技能的奇波。", current_batch=[])
         frame = self._switch_to_preset_team(self._open_team_overview())
         frame = self._open_quick_team(frame, allow_active=False)
@@ -1983,26 +2021,31 @@ class AzurKiboBot:
                 )
             if state is None:
                 raise RuntimeError("点击第 1 号空槽后未能确认奇波小屋已打开。")
-        frame = self._move_quick_team_to_page(frame, 1)
-        page = 1
+
+        start_page, expected_on_start = self._pick_equip_start_page(pending)
+        if start_page > 1:
+            logger.info("按缓存页码直达第 %d 屋寻找待刷奇波。", start_page)
+        frame = self._move_quick_team_to_page(frame, start_page)
+        page = start_page
+        first_page = True
+        wrapped = False
         remaining = {task.meta.no: task for task in pending}
         equipped: list[KiboFarmTask] = []
-        home_nos: set[str] = set()
-        available_nos: set[str] = set()
 
         for _ in range(self.max_kibo_boxes):
             frame = self._wait_for_kibo_box_grid(frame, page)
-            if page == 1:
+            if first_page:
                 frame = self._enable_kibo_box_names(frame, page, quick=True)
+                first_page = False
             self._emit_status(
                 "更换队伍奇波", f"正在查看小屋第 {page} 页。", current_batch=equipped,
             )
             rejected: set[tuple[str, int, int]] = set()
+            matched_on_page: set[str] = set()
             while remaining and len(equipped) < 3:
                 self.ctrl.check_stop()
-                cards, occupied = self.vision.read_kibo_box_cards(frame, set(remaining))
-                home_nos.update(occupied)
-                available_nos.update(no for no, _, _ in cards)
+                cards = self.vision.read_kibo_box_cards(frame, set(remaining))
+                matched_on_page.update(card[0] for card in cards)
                 equipped_cards = self.vision.read_quick_team_equipped_cards(frame)
                 card = next((card for card in cards if card not in rejected and (card[1], card[2]) not in equipped_cards), None)
                 if card is None:
@@ -2012,9 +2055,8 @@ class AzurKiboBot:
                 selected = self._quick_team_frame()
                 # 装配后可能弹出属性面板，遮住槽位或暗卡。点右上方留白后再识别。
                 close_points = iter(QUICK_TEAM_PANEL_DISMISS_POINTS)
-                if not self.vision.is_kibo_pasture_prompt(selected):
-                    self.ctrl.click_ref(*next(close_points), jitter=False, post_delay=0.22)
-                    selected = self._quick_team_frame()
+                self.ctrl.click_ref(*next(close_points), jitter=False, post_delay=0.22)
+                selected = self._quick_team_frame()
                 before = set(range(len(equipped)))
                 expected = before | {len(equipped)}
                 deadline = time.perf_counter() + PAGE_TRANSITION_TIMEOUT
@@ -2024,9 +2066,6 @@ class AzurKiboBot:
                 close_again_at = time.perf_counter() + 0.15
                 close_point = next(close_points, None)
                 while True:
-                    pasture_prompt = self.vision.is_kibo_pasture_prompt(selected)
-                    if pasture_prompt:
-                        break
                     occupied = self.vision.read_quick_team_occupied_slots(selected)
                     dark = (x, y) in self.vision.read_quick_team_equipped_cards(selected)
                     if occupied == expected and dark:
@@ -2044,7 +2083,7 @@ class AzurKiboBot:
                                 occupied == before and not dark
                                 and self.vision.detect_screen_state(selected) == ScreenState.TEAM_QUICK
                                 and self.vision.read_kibo_box_number(selected, quick=True) == page
-                                and card in self.vision.read_kibo_box_cards(selected, {no}, at=(x, y))[0]
+                                and card in self.vision.read_kibo_box_cards(selected, {no}, at=(x, y))
                             )
                             if still_on_card and same_card_seen:
                                 logger.info("仍在原小屋且原槽位未变化，补点目标奇波。小屋=%d 编号=NO.%s", page, no)
@@ -2058,30 +2097,9 @@ class AzurKiboBot:
                             same_card_seen = still_on_card
                         self.ctrl.sleep(0.15)
                     selected = self._quick_team_frame()
-                if pasture_prompt:
-                    closed_prompt = False
-                    for esc_attempt in range(3):
-                        self.ctrl.press_key(self.hk_esc, post_delay=0.35)
-                        close_deadline = time.perf_counter() + 2.0
-                        while True:
-                            frame = self._quick_team_frame()
-                            if not self.vision.is_kibo_pasture_prompt(frame):
-                                closed_prompt = True
-                                break
-                            if time.perf_counter() >= close_deadline:
-                                break
-                            self.ctrl.sleep(0.12)
-                        if closed_prompt:
-                            break
-                        if esc_attempt < 2:
-                            logger.info("关闭家园占用提示尚未确认，补按 Esc。下次尝试=%d/3", esc_attempt + 2)
-                    if not closed_prompt:
-                        raise RuntimeError("未能关闭家园占用提示，已停止装备。")
-                    rejected.add(card)
-                    continue
                 if (occupied == before and not dark
                         and self.vision.read_kibo_box_number(selected, quick=True) == page
-                        and card in self.vision.read_kibo_box_cards(selected, {no}, at=(x, y))[0]):
+                        and card in self.vision.read_kibo_box_cards(selected, {no}, at=(x, y))):
                     logger.warning("候选奇波装备未确认，继续查找。小屋=%d 编号=NO.%s", page, no)
                     rejected.add(card)
                     frame = selected
@@ -2101,21 +2119,44 @@ class AzurKiboBot:
                 frame = self._move_quick_team_to_page(selected, page)
                 frame = self._wait_for_kibo_box_grid(frame, page, dismiss_panel=True)
 
+            # 若按缓存直达 start_page (>1) 却完全未命中任何预期奇波，说明用户可能整理过小屋：
+            # 触发一次全仓重扫刷新所有奇波的新页码后再直达装备（最多触发一次，防止死循环）。
+            if (allow_rescan and not wrapped and page == start_page and start_page > 1
+                    and expected_on_start and not (matched_on_page & expected_on_start) and not equipped):
+                logger.info(
+                    "缓存页码第 %d 屋未找到预期奇波，疑似整理过小屋，自动重扫奇波小屋刷新全部位置。",
+                    start_page,
+                )
+                self._finish_quick_team([])
+                self.scan_kibo_warehouse(start_box=1, end_box=0)
+                fresh_pending = self.dex_store.get_pending_tasks(
+                    self.vision.all_kibos,
+                    target_casts=self.target_casts,
+                    auto_higher_tier=self.auto_higher_tier,
+                    extra_runs=self.extra_runs,
+                    limit=999,
+                )
+                if not fresh_pending:
+                    return []
+                return self._equip_pending_from_warehouse(fresh_pending, allow_rescan=False)
+
+            if wrapped and page + 1 >= start_page:
+                self._finish_quick_team(equipped)
+                self.ctrl.check_stop()
+                return equipped
+
             next_frame = self._turn_kibo_box_page(frame, page, step=1, quick=True)
             if next_frame is not None:
                 frame = next_frame
                 page += 1
+            elif start_page > 1 and not wrapped and remaining and len(equipped) < 3:
+                logger.info("已查至最后一屋，回绕至第 1 屋继续检查第 1~%d 屋。", start_page - 1)
+                wrapped = True
+                frame = self._move_quick_team_to_page(frame, 1)
+                page = 1
             else:
                 self._finish_quick_team(equipped)
                 self.ctrl.check_stop()
-                only_home = home_nos - available_nos
-                if only_home:
-                    staged = deepcopy(self.dex_store)
-                    for no in only_home:
-                        if rec := staged.records.get(no):
-                            rec["pasture_only"] = True
-                    staged.save()
-                    self.dex_store = staged
                 return equipped
 
         try:
@@ -2189,9 +2230,12 @@ class AzurKiboBot:
 
             entry = tab = None
             if state == ScreenState.COMMISSION_PAGE:
-                entry = locate(frame, "日渡尘影", (120, 260, 2460, 1240))
+                for roi in ((2060, 650, 2410, 810), (1150, 560, 2100, 960), (120, 560, 1200, 960)):
+                    entry = locate(frame, "日渡尘影", roi)
+                    if entry is not None:
+                        break
                 if entry is None and not entry_attempts:
-                    tab = locate(frame, "星协集会", (400, 1310, 2200, 1435))
+                    tab = locate(frame, "星协集会", (1340, 1335, 1630, 1425)) or locate(frame, "星协集会", (400, 1310, 2200, 1435))
             if (entry is not None and previous_entry is not None and math.dist(entry, previous_entry) <= 4
                     and entry_attempts < 3 and now >= entry_retry_at):
                 if 2060 <= entry[0] <= 2410 and 650 <= entry[1] <= 810:
@@ -2255,9 +2299,11 @@ class AzurKiboBot:
             raise RuntimeError(f"未能打开「{DUNGEON_STAGE}」，请检查该关卡是否已解锁或当前开放。")
 
         def locate_stage(current: np.ndarray) -> tuple[int, int] | None:
-            for cx, cy, txt, _, _ in self.vision.ocr_roi(current, (120, 420, 2440, 1240)):
-                if self._is_target_stage_title(txt):
-                    return cx, cy - 220
+            # 分左/右两块高分辨率 ROI 扫描，避免整屏 OCR 降采样丢失细罗马数字「I」。
+            for roi in ((250, 500, 1200, 1180), (1150, 500, 2350, 1180)):
+                for cx, cy, txt, _, _ in self.vision.ocr_roi(current, roi):
+                    if self._is_target_stage_title(txt):
+                        return cx, cy - 220
             return None
 
         started = time.perf_counter()
@@ -2346,10 +2392,16 @@ class AzurKiboBot:
         def click_branch(current: np.ndarray) -> None:
             point = (520, 780)
             try:
-                for cx, cy, txt, conf, _ in self.vision.ocr_roi(current, (120, 320, 2440, 1260)):
-                    norm = "".join(txt.split())
-                    if conf >= 0.60 and DUNGEON_BRANCH[:2] in norm and not re.search(r"[IⅠ1-9V]+$", norm):
-                        point = (cx, cy)
+                # 先扫左侧经典卡位（命中则点已验证稳定的卡片中心 (520, 780)），再扫居中卡位（适配未解锁限时深渊）。
+                for roi in ((180, 420, 1100, 1180), (980, 420, 1700, 1180)):
+                    found = False
+                    for cx, cy, txt, conf, _ in self.vision.ocr_roi(current, roi):
+                        norm = "".join(txt.split()).translate(str.maketrans("圆寰1l|！!Ⅰ", "圜圜IIIIII"))
+                        if conf >= 0.60 and DUNGEON_BRANCH[:2] in norm and not re.search(r"[I23456789V]+$", norm):
+                            point = (520, 780) if cx < 1050 else (cx, cy)
+                            found = True
+                            break
+                    if found:
                         break
             except Exception:
                 pass

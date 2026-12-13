@@ -40,7 +40,7 @@ def main() -> None:
     parser.add_argument("--target-casts", type=int, default=0, help="覆盖每只奇波的技能释放目标次数")
     parser.add_argument("--max-batches", type=int, default=0, help="限制刷取组数，每组最多 3 只奇波。0 表示不限")
     parser.add_argument("--scan-dex", action="store_true", help="仅扫描图鉴并保存记录")
-    parser.add_argument("--retry-missing", action="store_true", help="清空小屋暂缺与家园占用标记，重新尝试查找")
+    parser.add_argument("--retry-missing", action="store_true", help="清空小屋暂缺标记，重新尝试查找")
     parser.add_argument("--reset-progress", action="store_true", help="清除本地图鉴缓存和扫描时间")
     parser.add_argument("--dry-run", action="store_true", help="仅测试窗口抓屏与界面状态识别，不发送任何键鼠输入")
     args = parser.parse_args()
@@ -68,9 +68,8 @@ def main() -> None:
     elif args.retry_missing:
         for rec in bot.dex_store.records.values():
             rec["missing_in_box"] = False
-            rec["pasture_only"] = False
         bot.dex_store.save()
-        logger.info("已重置小屋暂缺和家园占用标记。")
+        logger.info("已重置小屋暂缺标记。")
 
     rect = bot.capture.find_game_window()
     if rect is None:

@@ -118,15 +118,13 @@ class CodeReviewFixTests(unittest.TestCase):
         vision.all_kibos = [k4, k12, k12a]
         vision.kibos_by_no = {"4": k4, "12": k12, "12A": k12a}
         vision.ocr_line = Mock(side_effect=[("焰啤啤", 0.90), ("苗鸡", 0.95)] + [("", 0.0)] * 28)
-        vision.read_kibo_box_pasture_slots = Mock(return_value=set())
         vision._score_box_slots_by_pixel_sprite = Mock(
             side_effect=lambda frame, meta, slots=None: {(0, 1): 0.84 if meta.no == "12A" else 0.42}
         )
 
         frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
-        cards, home = vision.read_kibo_box_cards(frame, {"4", "12", "12A"})
+        cards = vision.read_kibo_box_cards(frame, {"4", "12", "12A"})
         self.assertEqual({no for no, _, _ in cards}, {"4", "12A"})
-        self.assertEqual(home, set())
 
     def test_arm_hotkeys_reentrant_does_not_clear_triggered_latch(self):
         ev = threading.Event()
@@ -309,7 +307,7 @@ class CodeReviewFixTests(unittest.TestCase):
         finally:
             ctrl.disarm_hotkeys()
 
-    def test_status_slots_treat_mount_as_available_and_homeland_as_occupied(self):
+    def test_status_badges_use_the_same_detection(self):
         vision = VisionEngine.__new__(VisionEngine)
         frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
         y = KIBO_BOX_ROW_PILL_Y[0]
@@ -321,12 +319,9 @@ class CodeReviewFixTests(unittest.TestCase):
             (x_mount, y - 19, "骑乘中", 0.92, None),
             (x_home, y - 19, "家国中", 0.88, None),
         ]
-        home_slots, mount_slots = vision.read_kibo_box_status_slots(frame, [], labels=labels, all_slots=True)
-        self.assertEqual(home_slots, {(0, 4)})
-        self.assertEqual(mount_slots, {(0, 1)})
-        self.assertEqual(vision.read_kibo_box_pasture_slots(frame, [], labels=labels, all_slots=True), {(0, 4)})
+        self.assertEqual(vision._read_kibo_box_badged_slots(frame, labels), {(0, 1), (0, 4)})
 
-    def test_badged_mount_kibo_is_available_and_homeland_kibo_is_marked_home(self):
+    def test_mount_and_homeland_kibos_are_available_for_equipping(self):
         vision = VisionEngine.__new__(VisionEngine)
         k_mount = SimpleNamespace(no="126", name="烈豹")
         k_home = SimpleNamespace(no="116", name="落星猫")
@@ -358,15 +353,18 @@ class CodeReviewFixTests(unittest.TestCase):
 
         vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
 
-        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
-        self.assertEqual(avail, {"126"})
-        self.assertEqual(home, {"116"})
+        avail, ambig, unread = vision.read_kibo_box_inventory(frame)
+        self.assertEqual(avail, {"126", "116"})
         self.assertEqual(ambig, set())
         self.assertEqual(unread, 0)
 
-        cards, occupied = vision.read_kibo_box_cards(frame, {"126", "116"})
-        self.assertEqual(cards, [("126", x_mount - 8, KIBO_BOX_ROW_SPRITE_Y[0])])
-        self.assertEqual(occupied, {"116"})
+        cards = vision.read_kibo_box_cards(frame, {"126", "116"})
+        self.assertEqual(cards, [
+            ("126", x_mount - 8, KIBO_BOX_ROW_SPRITE_Y[0]),
+            ("116", x_home - 8, KIBO_BOX_ROW_SPRITE_Y[0]),
+        ])
+        home_point = (x_home - 8, KIBO_BOX_ROW_SPRITE_Y[0])
+        self.assertEqual(vision.read_kibo_box_cards(frame, {"116"}, at=home_point), [("116", *home_point)])
 
     def test_noisy_empty_slot_not_unreadable_and_lookalike_only_marks_plausible_ambiguous(self):
         vision = VisionEngine.__new__(VisionEngine)
@@ -394,9 +392,8 @@ class CodeReviewFixTests(unittest.TestCase):
             }
 
         vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
-        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
+        avail, ambig, unread = vision.read_kibo_box_inventory(frame)
         self.assertEqual(avail, set())
-        self.assertEqual(home, set())
         self.assertEqual(ambig, {"83", "83A"})
         self.assertEqual(unread, 0)
 
@@ -421,7 +418,7 @@ class CodeReviewFixTests(unittest.TestCase):
         bot._turn_kibo_box_page = Mock(return_value=None)
         bot._new_warehouse_reader = Mock(return_value=bot.vision)
         # 幼年体 4 已进化不见了，仓库中实锤扫描到新形态 5（此前图鉴缓存为 owned=False）
-        bot.vision.read_kibo_box_inventory.return_value = ({"5"}, set(), set(), 0)
+        bot.vision.read_kibo_box_inventory.return_value = ({"5"}, set(), 0)
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "dex_status.json"
@@ -437,7 +434,7 @@ class CodeReviewFixTests(unittest.TestCase):
             self.assertTrue(records["4"]["missing_in_box"])
             self.assertTrue(records["5"]["owned"])
             self.assertFalse(records["5"]["missing_in_box"])
-            self.assertFalse(records["5"]["pasture_only"])
+            self.assertFalse(records["5"]["missing_in_box"])
 
     def test_grayscale_sprite_fallback_recovers_color_shifted_shiny_slot(self):
         vision = VisionEngine.__new__(VisionEngine)
@@ -461,9 +458,8 @@ class CodeReviewFixTests(unittest.TestCase):
             return {slot: (0.84 if meta.no == "76" else 0.56) for slot in (slots or [])}
 
         vision._score_box_slots_by_pixel_sprite = Mock(side_effect=fake_scores)
-        avail, home, ambig, unread = vision.read_kibo_box_inventory(frame)
+        avail, ambig, unread = vision.read_kibo_box_inventory(frame)
         self.assertEqual(avail, {"76"})
-        self.assertEqual(home, set())
         self.assertEqual(ambig, set())
         self.assertEqual(unread, 0)
 
@@ -533,10 +529,10 @@ class CodeReviewFixTests(unittest.TestCase):
         bot._turn_kibo_box_page = Mock(side_effect=[frame, frame, frame, None])
         bot._new_warehouse_reader = Mock(return_value=bot.vision)
         bot.vision.read_kibo_box_inventory.side_effect = [
-            ({"1"}, set(), set(), 1),
-            (set(), {"4"}, set(), 0),
-            (set(), set(), set(), 0),
-            (set(), set(), set(), 1),
+            ({"1"}, set(), 1),
+            ({"4"}, set(), 0),
+            (set(), set(), 0),
+            (set(), set(), 1),
         ]
 
         with tempfile.TemporaryDirectory() as directory:
@@ -550,11 +546,10 @@ class CodeReviewFixTests(unittest.TestCase):
             summary = bot.scan_kibo_warehouse()
             self.assertEqual(summary["pages"], 4)
             self.assertEqual(summary["unreadable"], 2)
-            self.assertEqual(summary["home"], 1)
             self.assertEqual(summary["missing"], 1)
             self.assertEqual(summary["unresolved"], 0)
             records = DexCatalogStore(path).records
-            self.assertTrue(records["4"]["pasture_only"])
+            self.assertFalse(records["4"]["missing_in_box"])
             self.assertTrue(records["2"]["missing_in_box"])
 
     def test_partial_warehouse_range_updates_recognized_only_without_marking_missing(self):
@@ -585,8 +580,8 @@ class CodeReviewFixTests(unittest.TestCase):
         bot._turn_kibo_box_page = Mock(side_effect=[frame])
         bot._new_warehouse_reader = Mock(return_value=bot.vision)
         bot.vision.read_kibo_box_inventory.side_effect = [
-            ({"1", "9"}, set(), set(), 0),
-            (set(), {"4"}, set(), 0),
+            ({"1", "9"}, set(), 0),
+            ({"4"}, set(), 0),
         ]
 
         with tempfile.TemporaryDirectory() as directory:
@@ -601,13 +596,12 @@ class CodeReviewFixTests(unittest.TestCase):
             self.assertEqual(started_with, [3])
             self.assertEqual(summary["pages"], 2)
             self.assertEqual(summary["restored"], 1)
-            self.assertEqual(summary["home"], 1)
             self.assertEqual(summary["missing"], 0)
             self.assertEqual(summary["unresolved"], 1)
             bot._turn_kibo_box_page.assert_called_once()
             records = DexCatalogStore(path).records
             self.assertFalse(records["1"]["missing_in_box"])
-            self.assertTrue(records["4"]["pasture_only"])
+            self.assertFalse(records["4"]["missing_in_box"])
             self.assertTrue(records["9"]["owned"])
             # 第 2 只不在第 3~4 屋内，局部扫描绝不能误标为小屋暂缺
             self.assertFalse(records["2"]["missing_in_box"])
@@ -637,8 +631,8 @@ class CodeReviewFixTests(unittest.TestCase):
                 bot._enable_kibo_box_names = Mock(return_value=frame)
                 bot._turn_kibo_box_page = Mock(side_effect=[frame] * 19 + [None])
                 bot._new_warehouse_reader = Mock(return_value=bot.vision)
-                page_results = [(set(), set(), set(), 0) for _ in range(20)]
-                page_results[0] = ({"1"}, {"4"}, set(), total_unreadable)
+                page_results = [(set(), set(), 0) for _ in range(20)]
+                page_results[0] = ({"1", "4"}, set(), total_unreadable)
                 bot.vision.read_kibo_box_inventory.side_effect = page_results
 
                 with tempfile.TemporaryDirectory() as directory:
@@ -651,10 +645,9 @@ class CodeReviewFixTests(unittest.TestCase):
 
                     summary = bot.scan_kibo_warehouse()
                     self.assertEqual(summary["pages"], 20)
-                    self.assertEqual(summary["home"], 1)
                     self.assertEqual(summary["missing"], expect_missing)
                     records = DexCatalogStore(path).records
-                    self.assertTrue(records["4"]["pasture_only"])
+                    self.assertFalse(records["4"]["missing_in_box"])
                     self.assertEqual(records["2"]["missing_in_box"], bool(expect_missing))
 
     def test_web_config_validates_kibo_box_range(self):
@@ -722,32 +715,36 @@ class CodeReviewFixTests(unittest.TestCase):
             self.assertIn("未能进入副本", resp.data.decode("utf-8-sig"))
 
     def test_ridu_hub_ocr_fallback_and_dynamic_clicks(self):
-        # 1. ridu_hub_center 失配时，通过页面主体出现「塑流圜影」且左上角非关卡标题兜底识别为 RIDU_HUB
+        # 1. ridu_hub_center 失配时，通过高分辨率分块区域出现「塑流圜影」且左上角非关卡标题兜底识别为 RIDU_HUB
         ve = VisionEngine.__new__(VisionEngine)
         ve.ocr = object()
         ve.match_ui_template = Mock(side_effect=lambda frame, name, roi: (0.90, (100, 50)) if name == "ridu_header" else (0.20, None))
-        ve.ocr_roi = Mock(side_effect=lambda frame, roi: [] if roi == (80, 100, 560, 230) else [(1280, 740, "塑流圜影", 0.92, [])])
+        ve.ocr_roi = Mock(side_effect=lambda frame, roi: [(1280, 740, "塑流圜影", 0.92, [])] if roi == (980, 420, 1700, 1180) else [])
         frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
         self.assertEqual(ve.detect_screen_state(frame), ScreenState.RIDU_HUB)
+
+        # 关卡页即使左上角标题未识别到，只要卡片带罗马数字 I/II 绝不能误判成 RIDU_HUB
+        ve.ocr_roi = Mock(side_effect=lambda frame, roi: [(520, 900, "塑流圜影 l", 0.92, [])] if roi == (180, 420, 1100, 1180) else [])
+        self.assertEqual(ve.detect_screen_state(frame), ScreenState.STAGE_CARDS)
 
         # 2. _open_fixed_dungeon_branch 动态点击 OCR 定位到的居中「塑流圜影」入口
         bot = AzurKiboBot.__new__(AzurKiboBot)
         bot.ctrl = Mock()
         bot.vision = Mock()
-        bot.vision.ocr_roi.return_value = [(1280, 740, "塑流圜影", 0.94, [])]
+        bot.vision.ocr_roi.side_effect = lambda f, roi: [(1280, 740, "塑流圜影", 0.94, [])] if roi == (980, 420, 1700, 1180) else []
         hub, cards = object(), object()
         bot.wait_for_states = Mock(side_effect=[(ScreenState.RIDU_HUB, hub), (ScreenState.STAGE_CARDS, cards)])
         self.assertEqual(bot._open_fixed_dungeon_branch(), (ScreenState.STAGE_CARDS, cards))
         bot.ctrl.click_ref.assert_called_once_with(1280, 740, jitter=False, post_delay=0.40)
 
-        # 3. 委托页「日渡尘影」卡片偏左时，宽 ROI 仍能定位并按卡片相对位置点击
+        # 3. 委托页「日渡尘影」卡片偏左时，分块 ROI 仍能定位并按卡片相对位置点击
         bot2 = AzurKiboBot.__new__(AzurKiboBot)
         bot2.ctrl = Mock()
         bot2.vision = Mock()
         c1, c2, h2 = object(), object(), object()
         bot2.grab_frame = Mock(side_effect=[c2, h2])
         bot2.vision.detect_screen_state.side_effect = lambda f: ScreenState.RIDU_HUB if f is h2 else ScreenState.COMMISSION_PAGE
-        bot2.vision.ocr_roi.side_effect = lambda f, roi: [(1200, 700, "日渡尘影", 0.95, [])] if roi == (120, 260, 2460, 1240) else []
+        bot2.vision.ocr_roi.side_effect = lambda f, roi: [(1200, 700, "日渡尘影", 0.95, [])] if roi == (1150, 560, 2100, 960) else []
         self.assertEqual(bot2._enter_ridu_from_commissions(c1), (ScreenState.RIDU_HUB, h2))
         bot2.ctrl.click_ref.assert_called_once_with(1200, 790, jitter=False, post_delay=0.65, box_w=180, box_h=170)
 
@@ -773,6 +770,95 @@ class CodeReviewFixTests(unittest.TestCase):
             bot._locate_esc_menu_button(frame, "esc_menu_dex_btn", (800, 1180, 2450, 1420), (1790, 1297)),
             (1790, 1297),
         )
+
+    def test_warehouse_scan_records_box_pages_and_equip_jumps_or_rescans_on_miss(self):
+        # 1. 扫描小屋时记录每只奇波所在的页码 box_pages
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.capture = Mock()
+        bot.ctrl = Mock()
+        bot._emit_status = Mock()
+        bot.target_casts = 50
+        bot.kibo_box_start = 0
+        bot.kibo_box_end = 0
+        k1 = KiboMeta(no="1", sort_key=1.0, id="500001", name="小芽狐", element="木", race="", stage="", role="", special=False)
+        k2 = KiboMeta(no="2", sort_key=2.0, id="500002", name="蓬尾狐", element="木", race="", stage="", role="", special=False)
+        bot.vision = Mock(all_kibos=[k1, k2], kibos_by_no={"1": k1, "2": k2})
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+
+        @contextmanager
+        def fake_screen():
+            yield frame, False
+
+        bot._warehouse_scan_screen = fake_screen
+        bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+        bot._enable_kibo_box_names = Mock(return_value=frame)
+        bot._turn_kibo_box_page = Mock(side_effect=[frame, frame, None])
+        bot._new_warehouse_reader = Mock(return_value=bot.vision)
+        bot.vision.read_kibo_box_inventory.side_effect = [
+            ({"1"}, set(), 0),
+            ({"2"}, set(), 0),
+            ({"1"}, set(), 0),
+        ]
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "dex_status.json"
+            bot.dex_store = DexCatalogStore(path)
+            bot.dex_store.upsert_record("1", "小芽狐", owned=True)
+            bot.dex_store.upsert_record("2", "蓬尾狐", owned=True)
+            bot.dex_store.save()
+
+            bot.scan_kibo_warehouse()
+            reloaded = DexCatalogStore(path).records
+            self.assertEqual(reloaded["1"]["box_pages"], [1, 3])
+            self.assertEqual(reloaded["2"]["box_pages"], [2])
+
+            # 2. 缓存页码失效（模拟用户整理过小屋）：跳到第 5 页未命中 -> 自动重扫一次刷新到第 2 页 -> 直达第 2 页成功装备
+            equip_bot = AzurKiboBot.__new__(AzurKiboBot)
+            equip_bot.ctrl = Mock()
+            equip_bot._emit_status = Mock()
+            equip_bot.max_kibo_boxes = 20
+            equip_bot.target_casts = 50
+            equip_bot.auto_higher_tier = False
+            equip_bot.extra_runs = 0
+            equip_bot.dex_store = DexCatalogStore(path)
+            equip_bot.dex_store.upsert_record("2", "蓬尾狐", owned=True, box_pages=[5])
+            equip_bot.dex_store.upsert_record("1", "小芽狐", owned=True, is_completed=True, current_casts=50, displayed_target=50)
+            equip_bot.vision = Mock(all_kibos=[k1, k2])
+            equip_bot.vision.is_quick_team_kibo_picker.return_value = True
+            equip_bot.vision.read_quick_team_equipped_cards.side_effect = [
+                set(),           # 第 5 页首次检查（缓存未命中）
+                set(),           # 重扫后直达第 2 页查找卡片时未装备
+                {(600, 700)},    # 点击后确认暗卡已装备
+            ]
+            equip_bot.vision.read_quick_team_occupied_slots.return_value = {0}
+            equip_bot._open_team_overview = Mock(return_value=frame)
+            equip_bot._switch_to_preset_team = Mock(return_value=frame)
+            equip_bot._open_quick_team = Mock(return_value=frame)
+            equip_bot._fill_quick_team_characters = Mock(return_value=frame)
+            equip_bot._clear_quick_team = Mock(return_value=frame)
+            equip_bot._quick_team_frame = Mock(return_value=frame)
+            moved_pages = []
+            equip_bot._move_quick_team_to_page = Mock(side_effect=lambda f, p: (moved_pages.append(p) or f))
+            equip_bot._wait_for_kibo_box_grid = Mock(return_value=frame)
+            equip_bot._enable_kibo_box_names = Mock(return_value=frame)
+            equip_bot._finish_quick_team = Mock(side_effect=lambda eq: eq)
+            # 第 5 页空（缓存失效） -> 触发重扫更新 box_pages=[2] -> 第 2 页找到 NO.2
+            equip_bot.vision.read_kibo_box_cards.side_effect = [
+                [],
+                [("2", 600, 700)],
+            ]
+
+            def fake_rescan(start_box=1, end_box=0):
+                equip_bot.dex_store.records["2"]["box_pages"] = [2]
+                return {"pages": 2, "restored": 0, "missing": 0, "unresolved": 0, "unreadable": 0}
+
+            equip_bot.scan_kibo_warehouse = Mock(side_effect=fake_rescan)
+            pending = [KiboFarmTask(meta=k2, current_casts=0, goal_casts=50, needed_runs=50)]
+            equipped = equip_bot._equip_pending_from_warehouse(pending)
+
+            self.assertEqual([t.meta.no for t in equipped], ["2"])
+            self.assertEqual(moved_pages, [5, 2])
+            equip_bot.scan_kibo_warehouse.assert_called_once_with(start_box=1, end_box=0)
 
 
 if __name__ == "__main__":

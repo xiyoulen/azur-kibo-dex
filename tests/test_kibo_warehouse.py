@@ -79,9 +79,9 @@ class WarehouseTests(unittest.TestCase):
         bot._turn_kibo_box_page = Mock()
         tasks = [SimpleNamespace(meta=SimpleNamespace(no=str(no))) for no in (1, 4, 80)]
         bot.vision.read_kibo_box_cards.side_effect = [
-            ([('80', 800, 672), ('4', 997, 672), ('1', 1191, 672)], set()),
-            ([('4', 997, 672), ('1', 1191, 672)], set()),
-            ([('1', 1191, 672)], set()),
+            [('80', 800, 672), ('4', 997, 672), ('1', 1191, 672)],
+            [('4', 997, 672), ('1', 1191, 672)],
+            [('1', 1191, 672)],
         ]
         bot.vision.read_quick_team_occupied_slots.side_effect = [{0}, {0, 1}, {0, 1, 2}]
         bot.vision.read_quick_team_equipped_cards.side_effect = [set(), {(800, 672)}, {(800, 672)}, {(997, 672)}, {(997, 672)}, {(1191, 672)}]
@@ -105,7 +105,7 @@ class WarehouseTests(unittest.TestCase):
         bot._turn_kibo_box_page = Mock(side_effect=[object(), None])
         tasks = [SimpleNamespace(meta=SimpleNamespace(no=str(no))) for no in (1, 4, 80)]
         bot.vision.read_kibo_box_cards.side_effect = [
-            ([('80', 800, 672)], set()), ([], set()), ([('4', 997, 672)], set()), ([], set()),
+            [('80', 800, 672)], [], [('4', 997, 672)], [],
         ]
         bot.vision.read_quick_team_occupied_slots.side_effect = [{0}, {0, 1}]
         bot.vision.read_quick_team_equipped_cards.side_effect = [set(), {(800, 672)}, set(), set(), {(997, 672)}, set()]
@@ -120,7 +120,7 @@ class WarehouseTests(unittest.TestCase):
         bot._switch_to_preset_team = Mock()
         self.mock_quick_team(bot)
         task = SimpleNamespace(meta=SimpleNamespace(no='4'))
-        bot.vision.read_kibo_box_cards.return_value = ([('4', 989, 672)], set())
+        bot.vision.read_kibo_box_cards.return_value = [('4', 989, 672)]
         bot.vision.read_quick_team_occupied_slots.return_value = {0}
         bot.vision.read_quick_team_equipped_cards.side_effect = [set(), set(), set(), {(989, 672)}]
 
@@ -143,7 +143,7 @@ class WarehouseTests(unittest.TestCase):
         target = SimpleNamespace(meta=SimpleNamespace(no='4'))
         first_page = object()
         bot._move_quick_team_to_page = Mock(return_value=first_page)
-        bot.vision.read_kibo_box_cards.return_value = ([('4', 997, 672)], set())
+        bot.vision.read_kibo_box_cards.return_value = [('4', 997, 672)]
         bot.vision.read_quick_team_occupied_slots.return_value = {0}
         bot.vision.read_quick_team_equipped_cards.side_effect = [set(), {(997, 672)}]
 
@@ -162,7 +162,7 @@ class WarehouseTests(unittest.TestCase):
         card = ('4', 989, 672)
         point = card[1:]
         bot.vision.read_kibo_box_number.return_value = 1
-        bot.vision.read_kibo_box_cards.return_value = ([card], set())
+        bot.vision.read_kibo_box_cards.return_value = [card]
         bot.vision.detect_screen_state.return_value = ScreenState.TEAM_QUICK
 
         def received_click():
@@ -262,7 +262,7 @@ class WarehouseTests(unittest.TestCase):
         bot.vision.detect_screen_state.return_value = ScreenState.TEAM_QUICK
         bot.vision.read_kibo_box_names_toggle.side_effect = lambda frame, **_: frame is on
         bot.grab_frame.side_effect = [off, on]
-        bot.vision.read_kibo_box_cards.return_value = ([('4', 989, 672)], set())
+        bot.vision.read_kibo_box_cards.return_value = [('4', 989, 672)]
         bot.vision.read_quick_team_equipped_cards.side_effect = [set(), {(989, 672)}]
         bot.vision.read_quick_team_occupied_slots.return_value = {0}
         task = SimpleNamespace(meta=SimpleNamespace(no='4'))
@@ -417,8 +417,6 @@ class WarehouseTests(unittest.TestCase):
         bot.ctrl = Mock()
         bot.vision = Mock()
         bot.vision.read_kibo_box_names_toggle.return_value = True
-        bot.vision.read_kibo_box_pasture_slots.return_value = set()
-        bot.vision.is_kibo_pasture_prompt.return_value = False
         bot.vision.is_team_blocked_by_flight.return_value = False
         bot.vision.is_flying_mount_hud.return_value = False
         bot._emit_status = Mock()
@@ -750,14 +748,13 @@ class WarehouseTests(unittest.TestCase):
         bot.ctrl.click_ref.assert_called_once_with(1687, 1259, jitter=False, post_delay=0.45)
         self.assertIn(ScreenState.STAGE_CARDS, bot.wait_for_states.call_args.args[0])
 
-    def test_pasture_label_applies_to_its_slot_only(self):
+    def test_status_label_applies_to_its_slot_only(self):
         vision = VisionEngine.__new__(VisionEngine)
         frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
-        y = KIBO_BOX_ROW_SPRITE_Y[0]
+        y = KIBO_BOX_ROW_PILL_Y[0] - 19
         left, right = KIBO_BOX_COL_X[:2]
         vision.ocr_roi = Mock(return_value=[(left, y, '家 园 中', .95, None), (right, y, '牧场适性', .95, None)])
-        cards = [(0, 0, left, y, 1.0, 'OCR'), (0, 1, right, y, 1.0, 'OCR')]
-        self.assertEqual(vision.read_kibo_box_pasture_slots(frame, cards), {(0, 0)})
+        self.assertEqual(vision._read_kibo_box_badged_slots(frame, vision.ocr_roi.return_value), {(0, 0)})
 
     def test_home_badge_protects_slot_without_readable_text(self):
         vision = VisionEngine.__new__(VisionEngine)
@@ -768,9 +765,8 @@ class WarehouseTests(unittest.TestCase):
         for x in (left, right):
             frame[y - 28 : y - 9, x - 72 : x + 53] = (224, 212, 195)
         frame[y - 24 : y - 14, left - 49 : left - 38] = (165, 125, 85)
-        cards = [(0, 0, left, y, 0.68, 'Sprite'), (0, 1, right, y, 1.0, 'OCR')]
 
-        self.assertEqual(vision.read_kibo_box_pasture_slots(frame, cards), {(0, 0)})
+        self.assertEqual(vision._read_kibo_box_badged_slots(frame, vision.ocr_roi.return_value), {(0, 0)})
 
     def test_visible_next_arrow_with_stalled_page_is_an_error(self):
         bot = self.make_bot()
@@ -886,7 +882,7 @@ class WarehouseTests(unittest.TestCase):
         vision._score_box_slots_by_pixel_sprite = Mock(side_effect=lambda frame, pet, slots: {(0, 0): 0.84 if pet.no == '4' else 0.55})
 
         frame = np.full((1440, 2560, 3), 150, dtype=np.uint8)
-        self.assertEqual(vision.read_kibo_box_inventory(frame), (set(), {'4'}, set(), 0))
+        self.assertEqual(vision.read_kibo_box_inventory(frame), ({'4'}, set(), 0))
 
     def test_warehouse_waits_for_all_slots_and_stable_grid_before_capture(self):
         bot = self.make_bot()
@@ -928,7 +924,7 @@ class WarehouseTests(unittest.TestCase):
             started.set()
             if not proceed.wait(2):
                 raise AssertionError('Scanner waited for OCR before trying to turn the page.')
-            return {'1'}, set(), set(), 0
+            return {'1'}, set(), 0
 
         def turn_first(*args, **kwargs):
             self.assertTrue(started.wait(2))
@@ -936,7 +932,7 @@ class WarehouseTests(unittest.TestCase):
 
         def read_second(snapshot):
             proceed.set()
-            return set(), {'4'}, set(), 0
+            return {'4'}, set(), 0
 
         bot._turn_kibo_box_page = Mock(side_effect=lambda *a, **kw: turn_first() if a[1] == 1 else None)
         reads = iter((read_first, read_second))
@@ -950,7 +946,7 @@ class WarehouseTests(unittest.TestCase):
             bot.dex_store.upsert_record('4', '焰哞哞', owned=True)
 
             self.assertEqual(bot.scan_kibo_warehouse(), {
-                'pages': 2, 'restored': 1, 'missing': 1, 'home': 1, 'unresolved': 0, 'unreadable': 0,
+                'pages': 2, 'restored': 1, 'missing': 1, 'unresolved': 0, 'unreadable': 0,
             })
 
             records = DexCatalogStore(path).records
@@ -958,7 +954,7 @@ class WarehouseTests(unittest.TestCase):
             self.assertEqual(records['1']['current_casts'], 12)
             self.assertTrue(records['2']['missing_in_box'])
             self.assertEqual(records['2']['current_casts'], 3)
-            self.assertTrue(records['4']['pasture_only'])
+            self.assertFalse(records['4']['missing_in_box'])
             self.assertFalse(records['3']['owned'])
             bot.ctrl.click_ref.assert_not_called()
             bot._switch_to_preset_team.assert_called_once_with(overview)
@@ -1149,7 +1145,7 @@ class WarehouseTests(unittest.TestCase):
         bot._wait_for_kibo_box_grid = Mock(side_effect=lambda frame, _, **kwargs: frame)
         bot._new_warehouse_reader = Mock(return_value=bot.vision)
         bot._turn_kibo_box_page = Mock(return_value=None)
-        bot.vision.read_kibo_box_inventory.return_value = ({'1'}, set(), set(), 1)
+        bot.vision.read_kibo_box_inventory.return_value = ({'1'}, set(), 1)
         with TemporaryDirectory() as directory:
             path = Path(directory) / 'dex_status.json'
             bot.dex_store = DexCatalogStore(path)
@@ -1157,19 +1153,17 @@ class WarehouseTests(unittest.TestCase):
             bot.dex_store.upsert_record('2', '蓬尾狐', owned=True)
 
             self.assertEqual(bot.scan_kibo_warehouse(), {
-                'pages': 1, 'restored': 1, 'missing': 0, 'home': 0, 'unresolved': 1, 'unreadable': 1,
+                'pages': 1, 'restored': 1, 'missing': 0, 'unresolved': 1, 'unreadable': 1,
             })
             self.assertFalse(DexCatalogStore(path).records['2']['missing_in_box'])
 
-    def test_warehouse_scan_excludes_home_slots_and_ambiguous_names(self):
+    def test_warehouse_card_lookup_skips_ambiguous_names(self):
         vision = VisionEngine.__new__(VisionEngine)
         vision.all_kibos = [SimpleNamespace(no=no, name=name) for no, name in (
             ('1', '小芽狐'), ('2', '蓬尾狐'), ('12', '苗鸡'), ('12A', '苗鸡'),
         )]
         vision.ocr_line = Mock(side_effect=[('小芽狐', 1.0), ('蓬尾狐', 1.0), ('苗鸡', 1.0)] + [('', 0)] * 27)
-        vision.read_kibo_box_pasture_slots = Mock(return_value={(0, 0)})
 
-        cards, home = vision.read_kibo_box_cards(object(), {'1', '2', '12'})
+        cards = vision.read_kibo_box_cards(object(), {'1', '2', '12'})
 
-        self.assertEqual({no for no, _, _ in cards}, {'2'})
-        self.assertEqual(home, {'1'})
+        self.assertEqual({no for no, _, _ in cards}, {'1', '2'})

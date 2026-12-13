@@ -374,15 +374,22 @@ class VisionEngine:
         return ScreenState.UNKNOWN
 
     def _looks_like_ridu_hub_by_ocr(self, frame: np.ndarray) -> bool:
-        """兜底识别日渡尘影主页：适配未解锁限时深渊或赛季横幅变化导致 ridu_hub_center 失配的情况。"""
+        """兜底识别日渡尘影主页：分块高分辨率 OCR，避免整屏降采样把「塑流圜影 I」的 I 吃掉而误判。"""
         if getattr(self, "ocr", None) is None:
             return False
-        hdr_txt = "".join(t for _, _, t, _, _ in self.ocr_roi(frame, (80, 100, 560, 230)))
-        if "塑流" in hdr_txt:
+        hdr_txt = "".join(t for _, _, t, _, _ in self.ocr_roi(frame, (60, 90, 620, 240)))
+        if any(kw in hdr_txt for kw in ("塑流", "圜影", "汐变")):
             return False
-        for _, _, txt, conf, _ in self.ocr_roi(frame, (120, 320, 2440, 1260)):
-            norm = "".join(txt.split())
-            if conf >= 0.60 and "塑流" in norm and not re.search(r"[IⅠ12345V]+$", norm):
+        for roi in ((180, 420, 1100, 1180), (980, 420, 1700, 1180)):
+            has_branch = False
+            for _, _, txt, conf, _ in self.ocr_roi(frame, roi):
+                norm = "".join(txt.split()).translate(str.maketrans("圆寰1l|！!Ⅰ", "圜圜IIIIII"))
+                if conf < 0.60 or "塑流" not in norm:
+                    continue
+                if re.search(r"[I23456789V]+$", norm):
+                    return False
+                has_branch = True
+            if has_branch:
                 return True
         return False
 
@@ -941,14 +948,13 @@ class VisionEngine:
             return False
         return None
 
-    def read_kibo_box_inventory(self, frame: np.ndarray) -> tuple[set[str], set[str], set[str], int]:
-        """盘点一屋，区分可用（含骑乘中）、家园占用、同名及无法读出的有卡槽位。"""
+    def read_kibo_box_inventory(self, frame: np.ndarray) -> tuple[set[str], set[str], int]:
+        """盘点一屋，区分已识别、同名及无法读出的有卡槽位。"""
         names: dict[str, set[str]] = {}
         for km in self.all_kibos:
             names.setdefault(km.name, set()).add(km.no)
         labels = self.ocr_roi(frame, (290, 555, 2260, 1185))
-        home_slots, mount_slots = self.read_kibo_box_status_slots(frame, [], labels=labels, all_slots=True)
-        badged_slots = home_slots | mount_slots
+        badged_slots = self._read_kibo_box_badged_slots(frame, labels)
         by_slot: dict[tuple[int, int], set[str]] = {}
         hints: dict[tuple[int, int], list[str]] = {}
         for row, y in enumerate(KIBO_BOX_ROW_PILL_Y):
@@ -1058,24 +1064,21 @@ class VisionEngine:
                             by_slot[slot] = plausible
 
         available: set[str] = set()
-        home: set[str] = set()
         ambiguous: set[str] = set()
         unreadable = int(not by_slot and any("未解锁" in text or "已锁定" in text for _, _, text, _, _ in labels))
-        for (row, col), nos in by_slot.items():
+        for nos in by_slot.values():
             if not nos:
                 unreadable += 1
             elif len(nos) > 1:
                 ambiguous.update(nos)
-            elif (row, col) in home_slots:
-                home.update(nos)
             else:
                 available.update(nos)
-        return available, home, ambiguous, unreadable
+        return available, ambiguous, unreadable
 
     def read_kibo_box_cards(
         self, frame: np.ndarray, targets: set[str], *, at: tuple[int, int] | None = None,
-    ) -> tuple[list[tuple[str, int, int]], set[str]]:
-        """按页面顺序返回可用目标的位置，以及识别到的家园占用编号。"""
+    ) -> list[tuple[str, int, int]]:
+        """按页面顺序返回已识别目标的位置。"""
         names: dict[str, list[str]] = {}
         for km in self.all_kibos:
             names.setdefault(km.name, []).append(km.no)
@@ -1084,12 +1087,11 @@ class VisionEngine:
             name: nos for name, nos in names.items() if len(nos) > 1 and any(no in targets for no in nos)
         }
         if not target_names and not ambiguous_target_names:
-            return [], set()
+            return []
 
         slots: dict[tuple[int, int], str] = {}
         ambiguous_slots: dict[tuple[int, int], list[str]] = {}
         badged_unmatched_slots: set[tuple[int, int]] = set()
-        candidates = []
         is_image = isinstance(frame, np.ndarray)
         for row, y in enumerate(KIBO_BOX_ROW_PILL_Y):
             for col, x in enumerate(KIBO_BOX_COL_X):
@@ -1114,11 +1116,10 @@ class VisionEngine:
                 no = target_names.get(name)
                 if no is not None:
                     slots[row, col] = no
-                    candidates.append((row, col, x, y, score, "OCR"))
                 elif name in ambiguous_target_names:
                     ambiguous_slots[row, col] = ambiguous_target_names[name]
 
-        # 带「骑乘中」/「家园中」徽章遮挡名字的槽位，先筛目标像素模板，再全图鉴交叉复核确认第一名，避免漏装骑乘中奇波。
+        # 带「骑乘中」/「家园中」徽章遮挡名字的槽位，先筛目标像素模板，再全图鉴交叉复核确认第一名，恢复被遮挡的名称。
         if badged_unmatched_slots and is_image and getattr(self, "kibos_by_no", None):
             target_hits: dict[tuple[int, int], tuple[float, str]] = {}
             for no in targets:
@@ -1146,11 +1147,9 @@ class VisionEngine:
                     matches.sort(reverse=True)
                     best_score, best_no = matches[0]
                     if best_no in targets and best_score >= 0.65 and (best_score - matches[1][0]) >= 0.12:
-                        row, col = slot
                         slots[slot] = best_no
-                        candidates.append((row, col, KIBO_BOX_COL_X[col], KIBO_BOX_ROW_PILL_Y[row], best_score, "Badge+Sprite"))
 
-            # 彩色模板未命中的徽章槽位，再对目标做灰度兜底（兼容异色/星彩骑乘奇波）。
+            # 彩色模板未命中的徽章槽位，再对目标做灰度兜底（兼容异色和星彩）。
             remaining_badged = badged_unmatched_slots - set(slots)
             if remaining_badged:
                 gray_hits: dict[tuple[int, int], tuple[float, str]] = {}
@@ -1179,9 +1178,7 @@ class VisionEngine:
                         matches.sort(reverse=True)
                         best_score, best_no = matches[0]
                         if best_no in targets and best_score >= 0.68 and (best_score - matches[1][0]) >= 0.12:
-                            row, col = slot
                             slots[slot] = best_no
-                            candidates.append((row, col, KIBO_BOX_COL_X[col], KIBO_BOX_ROW_PILL_Y[row], best_score, "Badge+GraySprite"))
 
         # 同名亚种（如 12/12A 苗鸡、13/13A 菜鸡）借助像素模板高置信度区分；若无模板或分差不足则保持安全跳过。
         if ambiguous_slots and isinstance(frame, np.ndarray) and getattr(self, "kibos_by_no", None):
@@ -1202,16 +1199,12 @@ class VisionEngine:
                 matches.sort(reverse=True)
                 best_score, best_no = matches[0]
                 if best_no in targets and best_score >= 0.58 and (best_score - matches[1][0]) >= 0.10:
-                    row, col = slot
                     slots[slot] = best_no
-                    candidates.append((row, col, KIBO_BOX_COL_X[col], KIBO_BOX_ROW_PILL_Y[row], best_score, "OCR+Sprite"))
 
-        occupied = self.read_kibo_box_pasture_slots(frame, candidates)
-        available = [
+        return [
             (no, KIBO_BOX_COL_X[col] - 8, KIBO_BOX_ROW_SPRITE_Y[row])
-            for (row, col), no in slots.items() if (row, col) not in occupied
+            for (row, col), no in sorted(slots.items())
         ]
-        return available, {slots[slot] for slot in occupied}
 
     def find_kibo_in_box_page(
         self, frame: np.ndarray, target: KiboMeta, exclude_slots: set[tuple[int, int]] | None = None
@@ -1248,91 +1241,21 @@ class VisionEngine:
         ranked.sort(key=lambda x: x[4], reverse=True)
         return ranked
 
-    @staticmethod
-    def _classify_kibo_badge_text(raw_text: str) -> str:
-        """区分奇波卡片状态徽章文字：返回 'home'（家园占用）、'mount'（骑乘中，可正常上阵）或 ''。"""
-        text = (
-            re.sub(r"[\s·：:【】\[\]()（）]", "", raw_text)
-            .replace("場", "场")
-            .replace("園", "园")
-            .replace("國", "国")
-            .replace("騎", "骑")
-        )
-        if not text:
-            return ""
-        if re.search(r"(?:骑乘|坐骑|骑中|乘中|跨乘|跨取中|跨中)", text):
-            return "mount"
-        if text in {"家园中", "家国中", "家同中", "家园", "牧场"} or re.search(
-            r"(?:家[园国同]中|(?:正在|派[驻駐]|在)牧场|牧场(?:工作中|劳作中|中|占用))$", text
-        ):
-            return "home"
-        return ""
-
-    def read_kibo_box_status_slots(
-        self, frame: np.ndarray, candidates: list[tuple[int, int, int, int, float, str]], *,
-        labels=None, all_slots: bool = False,
-    ) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
-        """分别识别卡片上的「家园中」槽位（需跳过）和「骑乘中」槽位（可正常上阵）。"""
-        slots = [(r, c) for r, c, *_ in candidates]
-        if all_slots:
-            slots = [(r, c) for r in range(3) for c in range(10)]
-        if not slots:
-            return set(), set()
-
-        is_image = isinstance(frame, np.ndarray)
-        badged = {(row, col) for row, col in slots if is_image and self._has_kibo_status_badge(frame, row, col)}
-        if labels is None:
-            labels = self.ocr_roi(frame, (290, 555, 2260, 1185))
-
-        slot_status: dict[tuple[int, int], str] = {}
-        slot_raw_texts: dict[tuple[int, int], list[str]] = {}
-        for x, y, text, confidence, _ in labels:
-            if confidence < 0.50:
-                continue
-            kind = self._classify_kibo_badge_text(text)
-            for row, col in slots:
-                if abs(x - KIBO_BOX_COL_X[col]) <= 78 and abs(y - KIBO_BOX_ROW_SPRITE_Y[row]) <= 88:
-                    if abs(y - (KIBO_BOX_ROW_PILL_Y[row] - 19)) <= 22:
-                        slot_raw_texts.setdefault((row, col), []).append(text)
-                    if kind:
-                        slot_status[(row, col)] = kind
-
-        can_ocr_line = getattr(self, "ocr", None) is not None
-        for row, col in badged:
-            if (row, col) in slot_status:
-                continue
-            if can_ocr_line:
-                x, y = KIBO_BOX_COL_X[col], KIBO_BOX_ROW_PILL_Y[row]
-                for roi in ((x - 40, y - 36, x + 66, y - 5), (x - 36, y - 34, x + 64, y - 6)):
-                    b_txt, b_conf = self.ocr_line(frame, roi)
-                    if b_conf >= 0.45:
-                        slot_raw_texts.setdefault((row, col), []).append(b_txt)
-                        kind = self._classify_kibo_badge_text(b_txt)
-                        if kind:
-                            slot_status[(row, col)] = kind
-                            break
-            if (row, col) in slot_status:
-                continue
-            # 文字极端模糊时，若图标蓝色像素明显偏厚（骑乘马鞍实心图标 >= 125px，家园细镐图标 ~90px）
-            # 且读到的模糊文字里不含“家/牧”而含“中”，判定为骑乘中；否则保守归为家园占用。
-            joined_raw = "".join(slot_raw_texts.get((row, col), []))
-            icon_blue = self._kibo_badge_icon_blue_count(frame, row, col)
-            if icon_blue >= 125 and "中" in joined_raw and "家" not in joined_raw and "牧" not in joined_raw:
-                slot_status[(row, col)] = "mount"
-            else:
-                slot_status[(row, col)] = "home"
-
-        home_slots = {slot for slot, kind in slot_status.items() if kind == "home"}
-        mount_slots = {slot for slot, kind in slot_status.items() if kind == "mount"}
-        return home_slots, mount_slots
-
-    def read_kibo_box_pasture_slots(
-        self, frame: np.ndarray, candidates: list[tuple[int, int, int, int, float, str]], *,
-        labels=None, all_slots: bool = False,
-    ) -> set[tuple[int, int]]:
-        """在点击前识别候选卡片上的「家园中」徽章和文字（排除可正常上阵的「骑乘中」）。"""
-        home_slots, _ = self.read_kibo_box_status_slots(frame, candidates, labels=labels, all_slots=all_slots)
-        return home_slots
+    def _read_kibo_box_badged_slots(self, frame: np.ndarray, labels) -> set[tuple[int, int]]:
+        labels = [
+            (x, y) for x, y, text, confidence, _ in labels
+            if confidence >= 0.50 and re.search(
+                r"家[园国同]中|牧场(?:中|工作中|劳作中|占用)$|骑乘|坐骑|骑中|乘中|跨乘|跨取中|跨中",
+                re.sub(r"\s+", "", text).translate(str.maketrans("場園國騎", "场园国骑")),
+            )
+        ]
+        return {
+            (row, col)
+            for row, y in enumerate(KIBO_BOX_ROW_PILL_Y)
+            for col, x in enumerate(KIBO_BOX_COL_X)
+            if self._has_kibo_status_badge(frame, row, col)
+            or any(abs(lx - x) <= 78 and abs(ly - y) <= 35 for lx, ly in labels)
+        }
 
     @staticmethod
     def _kibo_badge_icon_blue_count(frame: np.ndarray, row: int, col: int) -> int:
@@ -1356,18 +1279,6 @@ class VisionEngine:
         if pale.mean() < 0.38 or pale.mean(axis=1).max() < 0.68:
             return False
         return cls._kibo_badge_icon_blue_count(frame, row, col) >= 55
-
-    @classmethod
-    def _has_kibo_home_badge(cls, frame: np.ndarray, row: int, col: int) -> bool:
-        return cls._has_kibo_status_badge(frame, row, col)
-
-    def is_kibo_pasture_prompt(self, frame: np.ndarray) -> bool:
-        items = self.ocr_roi(frame, (560, 375, 2000, 1000))
-        text = "".join(t for _, _, t, confidence, _ in items if confidence >= 0.55)
-        text = re.sub(r"\s+", "", text).replace("場", "场").replace("園", "园").replace("駐", "驻")
-        return ("牧场" in text or "家园" in text) and any(
-            word in text for word in ("召回", "撤回", "无法出战", "正在工作", "派驻", "调离")
-        )
 
     def _load_box_sprite_templates(self, target: KiboMeta) -> list[np.ndarray]:
         templates_bgra: list[np.ndarray] = []

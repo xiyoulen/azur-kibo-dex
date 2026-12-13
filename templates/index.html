@@ -91,6 +91,13 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
 .dex-toolbar {flex-wrap:wrap;margin-bottom:10px}
 .dex-fields {display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;min-width:0}
 #searchKibo {width:min(100%,240px)}
+@supports (appearance:base-select) and selector(::picker(select)) {
+  .dex-fields select,.dex-fields select::picker(select) {appearance:base-select}
+  .dex-fields select {cursor:pointer}
+  .dex-fields select::picker(select) {margin-block:4px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+  .dex-fields option {padding:6px 8px;border-radius:4px;cursor:pointer}
+  .dex-fields option:is(:hover,:focus-visible) {background:#e5edff;color:#203ec5}
+}
 .cache-banner.empty {color:var(--amber)}
 .kibo-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:7px;max-height:max(220px,calc(100dvh - 235px));min-height:150px;overflow-y:auto;padding:3px 6px 3px 3px;scrollbar-width:thin;align-content:start}
 .kibo-item {width:100%;min-width:0;align-self:start;text-align:left;color:var(--ink);background:#f7f9fd;border:1px solid var(--line);border-radius:8px}
@@ -130,14 +137,14 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
 .guide-steps h3 {margin:0 0 4px;font-size:14px}
 .guide-steps p {margin:0;color:var(--muted);line-height:1.6}
 .guide-foot {display:flex;justify-content:flex-end;padding:12px 24px;border-top:1px solid var(--line)}
-.kibo-item:hover {border-color:#8ba5e5;background:#eef3ff}
+.kibo-item:hover {box-shadow:inset 0 0 0 1px #8ba5e5}
 .kibo-item.active {border-color:#bd8428;background:#fff8e9}
 .kibo-item.completed {background:#f2faf6;border-color:#d8ebdf}
 .kibo-top {display:flex;justify-content:space-between;font-size:10px;color:var(--muted);margin-bottom:4px}
 .kibo-name {display:block;font-size:13px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kibo-st {display:block;font-size:11px;color:var(--muted);margin-top:4px}
 .pending .kibo-st {color:#2850bc} .completed .kibo-st {color:var(--green)}
-.missing .kibo-st,.pasture_only .kibo-st,.active .kibo-st {color:var(--amber)}
+.missing .kibo-st,.active .kibo-st {color:var(--amber)}
 .empty-state {grid-column:1/-1;text-align:center;padding:32px 12px;color:var(--muted)}
 .team-slots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
 .slot-card {background:#253657;border:1px solid #465779;border-radius:7px;padding:6px;min-width:0}
@@ -235,7 +242,7 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
         <button class="btn" onclick="clearDexCache()" title="删除助手的本地记录，下次开始时重新扫描图鉴和小屋。">清空图鉴缓存</button>
       </div>
     </details>
-    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.2</span></div>
+    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.4</span></div>
   </aside>
   <section class="workspace" aria-labelledby="catalogTitle">
     <header class="workspace-header">
@@ -258,7 +265,7 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
           <input id="searchKibo" type="search" aria-label="搜索奇波名字或编号" placeholder="搜索名字或编号" oninput="renderKiboGrid()" />
           <select id="kiboFilter" aria-label="图鉴状态" onchange="setFilter(this.value)">
             <option value="all">全部状态</option><option value="pending">待刷</option><option value="completed">已达标</option>
-            <option value="missing">小屋暂缺</option><option value="pasture_only">家园占用</option><option value="unowned">未获取</option><option value="unscanned">待扫描</option>
+            <option value="missing">小屋暂缺</option><option value="unowned">未获取</option><option value="unscanned">待扫描</option>
           </select>
           <select id="taskFilter" aria-label="其他任务进度" onchange="setTaskFilter(this.value)">
             <option value="all">全部任务</option>
@@ -339,6 +346,7 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
   </dialog>
   <script>
     let catalogState = '';
+    let statusSnapshot = '';
     let serverInstance = '';
     let fetchingStatus = false;
     let allKibos = [];
@@ -361,7 +369,9 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
       fetchingStatus = true;
       try {
         const res = await fetch('/api/status', {cache: 'no-store'});
-        const data = await res.json();
+        const snapshot = await res.text();
+        if (snapshot === statusSnapshot && catalogState) return;
+        const data = JSON.parse(snapshot);
         if (serverInstance && data.instance !== serverInstance) {
           configInitialized = false;
         }
@@ -462,7 +472,9 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
             if (catalogState === nextCatalogState) catalogState = '';
           });
         }
+        statusSnapshot = snapshot;
       } catch (e) {
+        statusSnapshot = '';
         const winPill = document.getElementById('winPill');
         winPill.className = 'pill err';
         winPill.innerHTML = '<span class="dot"></span>助手未连接';
@@ -623,10 +635,11 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
       document.getElementById('cntAll').textContent = allKibos.length;
       document.getElementById('cntPending').textContent = pend;
       document.getElementById('cntDone').textContent = done;
-      const labels = {all:'全部状态', pending:'待刷', completed:'已达标', missing:'小屋暂缺', pasture_only:'家园占用', unowned:'未获取', unscanned:'待扫描'};
+      const labels = {all:'全部状态', pending:'待刷', completed:'已达标', missing:'小屋暂缺', unowned:'未获取', unscanned:'待扫描'};
       for (const option of document.getElementById('kiboFilter').options) {
         const count = option.value === 'all' ? allKibos.length : option.value === 'pending' ? pend : allKibos.filter(x => x.status === option.value).length;
-        option.textContent = `${labels[option.value]}（${count}）`;
+        const label = `${labels[option.value]}（${count}）`;
+        if (option.textContent !== label) option.textContent = label;
       }
       const taskLabels = {
         all:'全部任务',
@@ -637,7 +650,8 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
       };
       for (const option of document.getElementById('taskFilter').options) {
         const count = option.value === 'all' ? allKibos.length : allKibos.filter(x => matchesTaskFilter(x, option.value)).length;
-        option.textContent = `${taskLabels[option.value]}（${count}）`;
+        const label = `${taskLabels[option.value]}（${count}）`;
+        if (option.textContent !== label) option.textContent = label;
       }
       renderKiboGrid();
     }
@@ -714,25 +728,36 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
         else if (item.status === 'completed') stLabel = `已达标 · ${item.casts} 次`;
         else if (item.status === 'pending') stLabel = `待刷 · ${item.casts}/${item.target}`;
         else if (item.status === 'missing') stLabel = '小屋暂缺';
-        else if (item.status === 'pasture_only') stLabel = '家园占用';
         else if (item.status === 'unowned') stLabel = '未获取';
         else stLabel = '待扫描';
 
         const progress = item.reward_progress || {};
-        const missingProgress = item.status === 'unowned' ? '未获取' : '待扫描';
         if (currentTaskFilter.startsWith('level_') && progress.level) stLabel = `等级 · ${progress.level}`;
         else if (currentTaskFilter.startsWith('potential_') && progress.potential) stLabel = `六维 · ${progress.potential}`;
         else if (currentTaskFilter.startsWith('bond_') && progress.bond) stLabel = `星结 · ${progress.bond}`;
-        const rows = [['等级', 'level'], ['六维', 'potential'], ['星结奖励', 'bond']];
-        const habitats = item.habitats || [];
         return `
           <details class="kibo-item ${escapeHtml(item.status)}" name="kibo-progress" data-no="${escapeHtml(item.no)}"${expanded === item.no ? ' open' : ''}>
             <summary>
               <span class="kibo-top"><span>NO.${escapeHtml(item.no)}</span><span>${escapeHtml(item.element)}</span></span>
-              <span class="kibo-portrait">${item.sprite_url ? `<img class="kibo-sprite" src="${escapeHtml(item.sprite_url)}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true">` : ''}</span>
+              <span class="kibo-portrait">${item.sprite_url ? `<img class="kibo-sprite" src="${escapeHtml(item.sprite_url)}" alt="" width="60" height="60" loading="lazy" decoding="async" onerror="this.hidden=true">` : ''}</span>
               <span class="kibo-summary-line"><span class="kibo-name">${escapeHtml(item.name)}</span><span class="kibo-chevron" aria-hidden="true"></span></span>
               <span class="kibo-st">${escapeHtml(stLabel)}</span>
             </summary>
+          </details>`;
+      }).join('');
+      const openCard = grid.querySelector('details[open]');
+      if (openCard) renderKiboDetails(openCard);
+    }
+
+    function renderKiboDetails(card) {
+      if (card.children.length > 1) return;
+      const item = allKibos.find(kibo => kibo.no === card.dataset.no);
+      if (!item) return;
+      const progress = item.reward_progress || {};
+      const missingProgress = item.status === 'unowned' ? '未获取' : '待扫描';
+      const rows = [['等级', 'level'], ['六维', 'potential'], ['星结奖励', 'bond']];
+      const habitats = item.habitats || [];
+      card.insertAdjacentHTML('beforeend', `
             <div class="kibo-details">
               <dl class="kibo-rewards">${rows.map(([label, key]) => `<dt>${label}</dt><dd>${escapeHtml(progress[key] || missingProgress)}</dd>`).join('')}</dl>
               <section class="kibo-habitats">
@@ -743,14 +768,16 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
                     <span>${escapeHtml(habitat.name)} · 查看大图</span>
                   </button>`).join('')}</div>` : '<p class="kibo-habitat-empty">暂无公开出没点</p>'}
               </section>
-            </div>
-          </details>`;
-      }).join('');
+            </div>`);
     }
 
     const habitatDialog = document.getElementById('habitatDialog');
     const habitatImage = document.getElementById('habitatImage');
     const habitatImageError = document.getElementById('habitatImageError');
+    document.getElementById('kiboGrid').addEventListener('toggle', event => {
+      const card = event.target;
+      if (card.matches('details.kibo-item[open]')) renderKiboDetails(card);
+    }, true);
     document.getElementById('kiboGrid').addEventListener('click', event => {
       const button = event.target.closest('[data-habitat-index]');
       if (!button) return;

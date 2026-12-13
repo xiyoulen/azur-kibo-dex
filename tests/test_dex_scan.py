@@ -318,15 +318,15 @@ class DexScanTests(unittest.TestCase):
             self.assertEqual(response.get_json()["items"][0]["reward_progress"], {"bond": "1/5"})
             self.assertEqual(store.records["1"]["current_casts"], 2)
 
-            store.records["1"]["pasture_only"] = True
+            store.records["1"]["missing_in_box"] = True
             mgr.live_state["current_batch"] = [{"no": "1"}]
             with patch.object(web_ui, "get_mgr", return_value=mgr):
                 client = web_ui.app.test_client()
-                self.assertEqual(client.get("/api/kibos").get_json()["items"][0]["status"], "pasture_only")
+                self.assertEqual(client.get("/api/kibos").get_json()["items"][0]["status"], "active")
                 self.assertEqual(client.post("/api/progress/reset", json={"mode": "missing_only"}).status_code, 409)
                 mgr.running = False
                 self.assertTrue(client.post("/api/progress/reset", json={"mode": "missing_only"}).get_json()["ok"])
-            self.assertFalse(store.records["1"]["pasture_only"])
+            self.assertFalse(store.records["1"]["missing_in_box"])
             self.assertEqual(store.records["1"]["current_casts"], 2)
 
     def test_preview_redacts_uid_before_encoding(self):
@@ -377,11 +377,17 @@ class DexScanTests(unittest.TestCase):
             cache_path = root / "data" / "dex_status.json"
             old_store = DexCatalogStore(cache_path)
             old_store.upsert_record("1", "小芽狐", owned=True, current_casts=2, missing_in_box=True)
-            old_store.upsert_record("2", "蓬尾狐", owned=True, current_casts=1, pasture_only=True)
+            old_store.upsert_record("2", "蓬尾狐", owned=True, current_casts=1)
+            old_store.records["2"]["pasture_only"] = True
             old_store.dex_scan_completed = True
             old_store.last_scan_at = "2026-12-09 12:57:11"
             old_store.save()
             previous_cache = cache_path.read_bytes()
+            migrated = DexCatalogStore(cache_path)
+            tasks = migrated.get_pending_tasks(
+                [SimpleNamespace(no="2")], target_casts=50, auto_higher_tier=False, extra_runs=0,
+            )
+            self.assertEqual([task.meta.no for task in tasks], ["2"])
 
             bot = AzurKiboBot.__new__(AzurKiboBot)
             bot.root_dir = root
@@ -437,7 +443,7 @@ class DexScanTests(unittest.TestCase):
             self.assertEqual(reloaded.records["1"]["current_casts"], 4)
             self.assertEqual(reloaded.records["1"]["reward_progress"], {"bond": "1/5"})
             self.assertTrue(reloaded.records["1"]["missing_in_box"])
-            self.assertTrue(reloaded.records["2"]["pasture_only"])
+            self.assertNotIn("pasture_only", reloaded.records["2"])
             bot.vision.cache_auto_pixel_template_from_patch.assert_called_once_with(sprite, "1")
 
 
