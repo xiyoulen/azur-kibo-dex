@@ -860,6 +860,24 @@ class CodeReviewFixTests(unittest.TestCase):
             self.assertEqual(moved_pages, [5, 2])
             equip_bot.scan_kibo_warehouse.assert_called_once_with(start_box=1, end_box=0)
 
+    def test_pick_equip_start_page_continues_from_last_page_and_skips_unequippable_page_one(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        k1 = KiboMeta(no="43", sort_key=43.0, id="500043", name="木灵苞", element="木", race="", stage="", role="", special=False)
+        k2 = KiboMeta(no="133", sort_key=133.0, id="500133", name="水岩灵", element="水", race="", stage="", role="", special=False)
+        bot.dex_store = SimpleNamespace(records={
+            "43": {"box_pages": [1, 15]},
+            "133": {"box_pages": [6, 16]},
+        })
+        bot._last_equip_page = 6
+        bot._skipped_equip_pages = {("43", 1)}
+        pending = [
+            KiboFarmTask(meta=k1, current_casts=0, goal_casts=50, needed_runs=50),
+            KiboFarmTask(meta=k2, current_casts=0, goal_casts=50, needed_runs=50),
+        ]
+        start_page, expected = bot._pick_equip_start_page(pending)
+        self.assertEqual(start_page, 6)
+        self.assertEqual(expected, {"133"})
+
 
 if __name__ == "__main__":
     unittest.main()

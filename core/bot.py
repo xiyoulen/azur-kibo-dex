@@ -248,6 +248,8 @@ class AzurKiboBot:
 
         self.vision = VisionEngine(root_dir, abort_checker=self.ctrl.check_stop, auto_sprite_dir=self.auto_sprite_dir)
         self.dex_store = DexCatalogStore((user_dir or root_dir) / "data" / "dex_status.json")
+        self._last_equip_page = 1
+        self._skipped_equip_pages: set[tuple[str, int]] = set()
 
         self.reload_config(config)
 
@@ -1740,6 +1742,8 @@ class AzurKiboBot:
         staged_store.last_warehouse_scan_at = time.strftime("%Y-%m-%d %H:%M:%S")
         staged_store.save()
         self.dex_store = staged_store
+        self._last_equip_page = 1
+        self._skipped_equip_pages = set()
         return {
             "pages": scanned_pages, "restored": restored, "missing": missing,
             "unresolved": unresolved, "unreadable": unreadable,
@@ -1971,25 +1975,32 @@ class AzurKiboBot:
         return equipped
 
     def _pick_equip_start_page(self, pending: list[KiboFarmTask]) -> tuple[int, set[str]]:
-        """从已记录的 box_pages 中选取最小的待刷奇波页码，跳过前面已满的小屋。"""
+        """结合缓存页码与本次挂机上次停靠页，跳过前面已刷满或快捷编队无法直接装备的小屋。"""
         dex_store = getattr(self, "dex_store", None)
         records = getattr(dex_store, "records", None)
+        last_page = max(1, int(getattr(self, "_last_equip_page", 1) or 1))
+        skipped = getattr(self, "_skipped_equip_pages", set()) or set()
         if not isinstance(records, dict):
-            return 1, set()
+            return last_page, set()
         min_page: int | None = None
         pages_by_no: dict[str, list[int]] = {}
         for task in pending:
             rec = records.get(task.meta.no)
             if not isinstance(rec, dict):
                 continue
-            pages = [int(p) for p in (rec.get("box_pages") or ()) if int(p) > 0]
+            pages = [
+                int(p) for p in (rec.get("box_pages") or ())
+                if int(p) > 0 and (task.meta.no, int(p)) not in skipped
+            ]
             if pages:
                 pages_by_no[task.meta.no] = pages
-                first = min(pages)
-                if min_page is None or first < min_page:
-                    min_page = first
+                # 优先取 >= last_page 的最小页码，延续上一组停靠位置不再回翻前面已查过的小屋
+                forward = [p for p in pages if p >= last_page]
+                candidate = min(forward) if forward else min(pages)
+                if min_page is None or candidate < min_page:
+                    min_page = candidate
         if min_page is None:
-            return 1, set()
+            return last_page, set()
         expected = {no for no, pages in pages_by_no.items() if min_page in pages}
         return min_page, expected
 
@@ -2110,6 +2121,7 @@ class AzurKiboBot:
                     raise RuntimeError(f"第 {page} 屋 NO.{no} 装备核对失败，预期新增第 {len(equipped)+1} 槽，读到已占用槽 {seen}，目标暗卡{marker}。未确认编队。")
 
                 equipped.append(remaining.pop(no))
+                self._last_equip_page = page
                 self._emit_status("更换队伍奇波", f"已为 {len(equipped)} 名角色装备奇波。", current_batch=equipped)
                 if len(equipped) == 3 or not remaining:
                     return self._finish_quick_team(equipped)
@@ -2118,6 +2130,13 @@ class AzurKiboBot:
                     selected = self._select_quick_team_slot(selected, len(equipped))
                 frame = self._move_quick_team_to_page(selected, page)
                 frame = self._wait_for_kibo_box_grid(frame, page, dismiss_panel=True)
+
+            # 本页仍未凑满 3 只时，记录本页未命中的剩余待刷奇波，下次换队不再被这页拉回第 1 页。
+            skipped_pages = getattr(self, "_skipped_equip_pages", None)
+            if isinstance(skipped_pages, set):
+                for rem_no in remaining:
+                    if rem_no not in matched_on_page:
+                        skipped_pages.add((rem_no, page))
 
             # 若按缓存直达 start_page (>1) 却完全未命中任何预期奇波，说明用户可能整理过小屋：
             # 触发一次全仓重扫刷新所有奇波的新页码后再直达装备（最多触发一次，防止死循环）。
@@ -2149,12 +2168,15 @@ class AzurKiboBot:
             if next_frame is not None:
                 frame = next_frame
                 page += 1
+                self._last_equip_page = page
             elif start_page > 1 and not wrapped and remaining and len(equipped) < 3:
                 logger.info("已查至最后一屋，回绕至第 1 屋继续检查第 1~%d 屋。", start_page - 1)
                 wrapped = True
                 frame = self._move_quick_team_to_page(frame, 1)
                 page = 1
+                self._last_equip_page = 1
             else:
+                self._last_equip_page = 1
                 self._finish_quick_team(equipped)
                 self.ctrl.check_stop()
                 return equipped
