@@ -1013,6 +1013,14 @@ class CodeReviewFixTests(unittest.TestCase):
             bounds = _centered_window_bounds()
         self.assertEqual(bounds, {"x": 213, "y": 46, "width": 1280, "height": 820})
 
+    def test_kibo_box_names_toggle_detects_off_state_on_1080p_upscaled_frame(self):
+        frame = np.full((1440, 2560, 3), 130, dtype=np.uint8)
+        x, y = 710, 1350
+        # 模拟 1080p 放大后的浅灰白色左滑块（最小通道约 212，部分边缘低于 228）
+        frame[y - 6:y + 7, x + 6:x + 22] = (212, 214, 216)
+        frame[y - 6:y + 7, x + 29:x + 41] = (128, 132, 136)
+        self.assertIs(VisionEngine.read_kibo_box_names_toggle(frame, quick=True), False)
+
 
 if __name__ == "__main__":
     unittest.main()

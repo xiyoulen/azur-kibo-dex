@@ -815,10 +815,10 @@ class VisionEngine:
 
     def quick_team_slot_selected(self, frame: np.ndarray, slot: int) -> bool:
         x, y = QUICK_TEAM_PET_POINTS[slot]
-        if self._quick_team_glow(frame[y - 55:y + 52, x + 55:x + 78]) > 0.32:
+        if self._quick_team_glow(frame[y - 55:y + 52, x + 55:x + 78]) > 0.20:
             return True
         score, _ = self.match_ui_template(frame, "quick_team_empty_selected", (x - 38, y - 85, x + 56, y + 12))
-        return score >= 0.76
+        return score >= 0.72
 
     def read_quick_team_character_slots(self, frame: np.ndarray) -> tuple[set[int], set[int]]:
         """分别确认空位和已入队角色，转场或识别不清的槽位暂不归类。"""
@@ -941,10 +941,10 @@ class VisionEngine:
         right = frame[y - 11:y + 12, x + 46:x + 69]
         hsv_right = cv2.cvtColor(right, cv2.COLOR_BGR2HSV)
         gold = (cv2.inRange(hsv_right, (12, 90, 190), (38, 255, 255)) > 0).mean()
-        if gold >= 0.32 and (track.min(axis=2) >= 228).mean() >= 0.65:
+        if gold >= 0.32 and (track.min(axis=2) >= 208).mean() >= 0.55:
             return True
         gray_track = (track.min(axis=2) >= 85) & (track.max(axis=2) <= 185)
-        if gold <= 0.06 and gray_track.mean() >= 0.80 and (left.min(axis=2) >= 228).mean() >= 0.60:
+        if gold <= 0.06 and gray_track.mean() >= 0.80 and (left.min(axis=2) >= 208).mean() >= 0.55:
             return False
         return None
 
