@@ -804,7 +804,7 @@ class VisionEngine:
             edges[y - top - 10:y - top + 38, x - left - 40:x - left + 50]
             for y in KIBO_BOX_ROW_PILL_Y for x in KIBO_BOX_COL_X
         ])
-        if ((np.abs(slots) > 20).mean(axis=(1, 2)) < 0.07).any():
+        if ((np.abs(slots) > 20).mean(axis=(1, 2)) < 0.025).any():
             return None
         return slots
 
@@ -1092,7 +1092,10 @@ class VisionEngine:
         slots: dict[tuple[int, int], str] = {}
         ambiguous_slots: dict[tuple[int, int], list[str]] = {}
         badged_unmatched_slots: set[tuple[int, int]] = set()
+        fuzzy_likely: dict[tuple[int, int], set[str]] = {}
+        unbadged_fallback_slots: set[tuple[int, int]] = set()
         is_image = isinstance(frame, np.ndarray)
+        has_real_image = is_image and bool(frame.size and frame.max() > 0)
         for row, y in enumerate(KIBO_BOX_ROW_PILL_Y):
             for col, x in enumerate(KIBO_BOX_COL_X):
                 if at is not None and at != (x - 8, KIBO_BOX_ROW_SPRITE_Y[row]):
@@ -1112,6 +1115,19 @@ class VisionEngine:
                 if score < 0.75 or name not in names:
                     if has_badge:
                         badged_unmatched_slots.add((row, col))
+                    elif is_image and getattr(self, "kibos_by_no", None):
+                        likely_nos: set[str] = set()
+                        if score >= 0.35 and re.search(r"[\u4e00-\u9fa5]{2}", name):
+                            for cand_name, cand_nos in names.items():
+                                if any(n in targets for n in cand_nos) and SequenceMatcher(None, name, cand_name).ratio() >= 0.66:
+                                    likely_nos.update(n for n in cand_nos if n in targets)
+                        if likely_nos:
+                            fuzzy_likely[row, col] = likely_nos
+                            unbadged_fallback_slots.add((row, col))
+                        elif has_real_image and at is None:
+                            caption = cv2.cvtColor(frame[y - 8:y + 9, x - 42:x + 28], cv2.COLOR_BGR2GRAY)
+                            if float((caption < 100).mean()) >= 0.32:
+                                unbadged_fallback_slots.add((row, col))
                     continue
                 no = target_names.get(name)
                 if no is not None:
@@ -1119,66 +1135,29 @@ class VisionEngine:
                 elif name in ambiguous_target_names:
                     ambiguous_slots[row, col] = ambiguous_target_names[name]
 
-        # 带「骑乘中」/「家园中」徽章遮挡名字的槽位，先筛目标像素模板，再全图鉴交叉复核确认第一名，恢复被遮挡的名称。
-        if badged_unmatched_slots and is_image and getattr(self, "kibos_by_no", None):
-            target_hits: dict[tuple[int, int], tuple[float, str]] = {}
-            for no in targets:
-                meta = self.kibos_by_no.get(no)
-                if meta is None:
-                    continue
-                for slot, sp_score in self._score_box_slots_by_pixel_sprite(
-                    frame, meta, slots=badged_unmatched_slots
-                ).items():
-                    if sp_score >= 0.65 and sp_score > target_hits.get(slot, (0.0, ""))[0]:
-                        target_hits[slot] = (sp_score, no)
-            if target_hits:
-                verify_slots = set(target_hits)
-                verify_scores: dict[tuple[int, int], list[tuple[float, str]]] = {slot: [] for slot in verify_slots}
-                for no, meta in self.kibos_by_no.items():
-                    if self.abort_checker is not None:
-                        self.abort_checker()
-                    for slot, sp_score in self._score_box_slots_by_pixel_sprite(
-                        frame, meta, slots=verify_slots
-                    ).items():
-                        verify_scores[slot].append((sp_score, no))
-                for slot, matches in verify_scores.items():
-                    if len(matches) < 2:
-                        continue
-                    matches.sort(reverse=True)
-                    best_score, best_no = matches[0]
-                    if best_no in targets and best_score >= 0.65 and (best_score - matches[1][0]) >= 0.12:
-                        slots[slot] = best_no
-
-            # 彩色模板未命中的徽章槽位，再对目标做灰度兜底（兼容异色和星彩）。
-            remaining_badged = badged_unmatched_slots - set(slots)
-            if remaining_badged:
-                gray_hits: dict[tuple[int, int], tuple[float, str]] = {}
-                for no in targets:
-                    meta = self.kibos_by_no.get(no)
-                    if meta is None:
-                        continue
-                    for slot, sp_score in self._score_box_slots_by_pixel_sprite(
-                        frame, meta, slots=remaining_badged, grayscale=True
-                    ).items():
-                        if sp_score >= 0.68 and sp_score > gray_hits.get(slot, (0.0, ""))[0]:
-                            gray_hits[slot] = (sp_score, no)
-                if gray_hits:
-                    verify_slots = set(gray_hits)
-                    verify_scores = {slot: [] for slot in verify_slots}
-                    for no, meta in self.kibos_by_no.items():
-                        if self.abort_checker is not None:
-                            self.abort_checker()
-                        for slot, sp_score in self._score_box_slots_by_pixel_sprite(
-                            frame, meta, slots=verify_slots, grayscale=True
-                        ).items():
-                            verify_scores[slot].append((sp_score, no))
-                    for slot, matches in verify_scores.items():
-                        if len(matches) < 2:
-                            continue
-                        matches.sort(reverse=True)
-                        best_score, best_no = matches[0]
-                        if best_no in targets and best_score >= 0.68 and (best_score - matches[1][0]) >= 0.12:
-                            slots[slot] = best_no
+        # 徽章遮挡名字或生僻字 OCR 漏识的槽位，先筛目标像素模板，再全图鉴交叉复核确认，避免跳过待刷奇波。
+        fallback_slots = badged_unmatched_slots | unbadged_fallback_slots
+        if fallback_slots and is_image and getattr(self, "kibos_by_no", None):
+            self._recover_box_slots_by_sprite(
+                frame,
+                targets,
+                fallback_slots,
+                slots,
+                badged_slots=badged_unmatched_slots,
+                fuzzy_likely=fuzzy_likely,
+                grayscale=False,
+            )
+            remaining_fallback = fallback_slots - set(slots)
+            if remaining_fallback:
+                self._recover_box_slots_by_sprite(
+                    frame,
+                    targets,
+                    remaining_fallback,
+                    slots,
+                    badged_slots=badged_unmatched_slots,
+                    fuzzy_likely=fuzzy_likely,
+                    grayscale=True,
+                )
 
         # 同名亚种（如 12/12A 苗鸡、13/13A 菜鸡）借助像素模板高置信度区分；若无模板或分差不足则保持安全跳过。
         if ambiguous_slots and isinstance(frame, np.ndarray) and getattr(self, "kibos_by_no", None):
@@ -1205,6 +1184,58 @@ class VisionEngine:
             (no, KIBO_BOX_COL_X[col] - 8, KIBO_BOX_ROW_SPRITE_Y[row])
             for (row, col), no in sorted(slots.items())
         ]
+
+    def _recover_box_slots_by_sprite(
+        self,
+        frame: np.ndarray,
+        targets: set[str],
+        candidate_slots: set[tuple[int, int]],
+        slots: dict[tuple[int, int], str],
+        *,
+        badged_slots: set[tuple[int, int]],
+        fuzzy_likely: dict[tuple[int, int], set[str]],
+        grayscale: bool,
+    ) -> None:
+        """对名称未直接命中的槽位先按目标像素筛查，再全图鉴交叉复核确认。"""
+        base_thresh = 0.68 if grayscale else 0.65
+        fuzzy_thresh = 0.58 if grayscale else 0.52
+        target_hits: dict[tuple[int, int], tuple[float, str]] = {}
+        score_kwargs = {"grayscale": True} if grayscale else {}
+        for no in targets:
+            meta = self.kibos_by_no.get(no)
+            if meta is None:
+                continue
+            for slot, sp_score in self._score_box_slots_by_pixel_sprite(
+                frame, meta, slots=candidate_slots, **score_kwargs
+            ).items():
+                likely_nos = fuzzy_likely.get(slot, ())
+                thresh = fuzzy_thresh if no in likely_nos else base_thresh
+                if sp_score >= thresh and sp_score > target_hits.get(slot, (0.0, ""))[0]:
+                    target_hits[slot] = (sp_score, no)
+        if not target_hits:
+            return
+        verify_slots = set(target_hits)
+        verify_scores: dict[tuple[int, int], list[tuple[float, str]]] = {slot: [] for slot in verify_slots}
+        for no, meta in self.kibos_by_no.items():
+            if self.abort_checker is not None:
+                self.abort_checker()
+            for slot, sp_score in self._score_box_slots_by_pixel_sprite(
+                frame, meta, slots=verify_slots, **score_kwargs
+            ).items():
+                verify_scores[slot].append((sp_score, no))
+        for slot, matches in verify_scores.items():
+            if len(matches) < 2:
+                continue
+            matches.sort(reverse=True)
+            best_score, best_no = matches[0]
+            margin = best_score - matches[1][0]
+            if best_no not in targets:
+                continue
+            if slot not in badged_slots and best_no in fuzzy_likely.get(slot, ()):
+                if best_score >= fuzzy_thresh and margin >= 0.08:
+                    slots[slot] = best_no
+            elif best_score >= base_thresh and margin >= 0.12:
+                slots[slot] = best_no
 
     def find_kibo_in_box_page(
         self, frame: np.ndarray, target: KiboMeta, exclude_slots: set[tuple[int, int]] | None = None

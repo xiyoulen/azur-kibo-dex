@@ -196,7 +196,7 @@ class CodeReviewFixTests(unittest.TestCase):
 
     def test_dex_card_switch_reclicks_when_ocr_empty_and_selection_unchanged(self):
         bot = AzurKiboBot.__new__(AzurKiboBot)
-        bot.ctrl = Mock()
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
         bot.vision = Mock()
         bot.vision.kibos_by_no = {"1": object(), "2": object()}
         bot.vision.detect_screen_state.return_value = ScreenState.DEX_DETAIL
@@ -218,7 +218,7 @@ class CodeReviewFixTests(unittest.TestCase):
 
     def test_restore_warehouse_kibo_waits_for_quick_team_slots_to_settle(self):
         bot = AzurKiboBot.__new__(AzurKiboBot)
-        bot.ctrl = Mock()
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
         bot.vision = Mock()
         bot._emit_status = Mock()
         overview, early, settled = object(), object(), object()
@@ -256,7 +256,7 @@ class CodeReviewFixTests(unittest.TestCase):
 
     def test_run_recovers_from_transient_error_and_stops_on_non_recoverable_error(self):
         bot = AzurKiboBot.__new__(AzurKiboBot)
-        bot.ctrl = Mock()
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
         bot.vision = Mock(all_kibos=[object()])
         bot.dex_store = Mock(last_warehouse_scan_at="2026-12-11 10:00:00")
         bot.dex_store.has_valid_cache.return_value = True
@@ -481,7 +481,7 @@ class CodeReviewFixTests(unittest.TestCase):
 
     def test_prepare_warehouse_scan_detaches_when_all_three_kibos_share_same_box(self):
         bot = AzurKiboBot.__new__(AzurKiboBot)
-        bot.ctrl = Mock()
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
         bot.vision = Mock()
         p1, p2, p3 = (601, 672), (803, 672), (997, 672)
         initial, detached = object(), object()
@@ -729,7 +729,7 @@ class CodeReviewFixTests(unittest.TestCase):
 
         # 2. _open_fixed_dungeon_branch 动态点击 OCR 定位到的居中「塑流圜影」入口
         bot = AzurKiboBot.__new__(AzurKiboBot)
-        bot.ctrl = Mock()
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
         bot.vision = Mock()
         bot.vision.ocr_roi.side_effect = lambda f, roi: [(1280, 740, "塑流圜影", 0.94, [])] if roi == (980, 420, 1700, 1180) else []
         hub, cards = object(), object()
@@ -737,14 +737,14 @@ class CodeReviewFixTests(unittest.TestCase):
         self.assertEqual(bot._open_fixed_dungeon_branch(), (ScreenState.STAGE_CARDS, cards))
         bot.ctrl.click_ref.assert_called_once_with(1280, 740, jitter=False, post_delay=0.40)
 
-        # 3. 委托页「日渡尘影」卡片偏左时，分块 ROI 仍能定位并按卡片相对位置点击
+        # 3. 委托页「日渡尘影」带装饰前缀（如 A日渡尘影）且偏左时，分块 ROI 仍能定位并按卡片相对位置点击
         bot2 = AzurKiboBot.__new__(AzurKiboBot)
         bot2.ctrl = Mock()
         bot2.vision = Mock()
         c1, c2, h2 = object(), object(), object()
         bot2.grab_frame = Mock(side_effect=[c2, h2])
         bot2.vision.detect_screen_state.side_effect = lambda f: ScreenState.RIDU_HUB if f is h2 else ScreenState.COMMISSION_PAGE
-        bot2.vision.ocr_roi.side_effect = lambda f, roi: [(1200, 700, "日渡尘影", 0.95, [])] if roi == (1150, 560, 2100, 960) else []
+        bot2.vision.ocr_roi.side_effect = lambda f, roi: [(1200, 700, "A日渡尘影", 0.95, [])] if roi == (1150, 560, 2100, 960) else []
         self.assertEqual(bot2._enter_ridu_from_commissions(c1), (ScreenState.RIDU_HUB, h2))
         bot2.ctrl.click_ref.assert_called_once_with(1200, 790, jitter=False, post_delay=0.65, box_w=180, box_h=170)
 
@@ -877,6 +877,141 @@ class CodeReviewFixTests(unittest.TestCase):
         start_page, expected = bot._pick_equip_start_page(pending)
         self.assertEqual(start_page, 6)
         self.assertEqual(expected, {"133"})
+
+    def test_enter_dungeon_confirms_incomplete_team_prompt(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
+        bot.vision = Mock()
+        bot._emit_status = Mock()
+        bot.return_to_overworld = Mock()
+        bot._ensure_esc_menu_open = Mock(return_value=np.zeros((10, 10, 3), dtype=np.uint8))
+        bot._enter_ridu_from_commissions = Mock(return_value=(ScreenState.RIDU_HUB, np.zeros((10, 10, 3), dtype=np.uint8)))
+        bot._open_fixed_dungeon_branch = Mock(return_value=(ScreenState.STAGE_CARDS, np.zeros((10, 10, 3), dtype=np.uint8)))
+        bot._select_stage_preset_team = Mock(return_value=8)
+        bot.wait_for_states = Mock(return_value=(ScreenState.STAGE_PREP, np.zeros((10, 10, 3), dtype=np.uint8)))
+        bot.vision.ocr_roi.return_value = [(600, 720, "塑流圜影I", 0.99, None)]
+
+        dlg_frame = np.zeros((10, 10, 3), dtype=np.uint8)
+        bot._run_one_way_transition = Mock(side_effect=[
+            (ScreenState.COMMISSION_PAGE, np.zeros((10, 10, 3), dtype=np.uint8)),
+            (ScreenState.STAGE_PREP, np.zeros((10, 10, 3), dtype=np.uint8)),
+            (ScreenState.STAGE_PRESET_LIST, np.zeros((10, 10, 3), dtype=np.uint8)),
+            (ScreenState.TEAM_EXIT_DIALOG, dlg_frame),
+            (ScreenState.DUNGEON_COMBAT, np.zeros((10, 10, 3), dtype=np.uint8)),
+        ])
+
+        bot.enter_dungeon_with_preset_team()
+
+        last_call = bot._run_one_way_transition.call_args_list[-1]
+        self.assertEqual(last_call.args[1], ScreenState.TEAM_EXIT_DIALOG)
+        last_call.args[3](dlg_frame)
+        bot.ctrl.click_ref.assert_called_with(1677, 882, post_delay=0.8, box_w=170, box_h=38)
+
+    def test_read_kibo_box_cards_recovers_unbadged_ocr_typo_via_sprite(self):
+        vision = VisionEngine.__new__(VisionEngine)
+        k112 = KiboMeta(no="112", sort_key=112.0, id="500112", name="兔耳鳐", element="水", race="", stage="", role="", special=False)
+        k113 = KiboMeta(no="113", sort_key=113.0, id="500113", name="飞鳐", element="水", race="", stage="", role="", special=False)
+        vision.all_kibos = [k112, k113]
+        vision.kibos_by_no = {"112": k112, "113": k113}
+        vision.abort_checker = None
+        vision._has_kibo_status_badge = Mock(return_value=False)
+        vision.ocr_line = Mock(side_effect=[("兔耳瑶", 0.62)] + [("", 0.0)] * 29)
+        vision._score_box_slots_by_pixel_sprite = Mock(
+            side_effect=lambda frame, meta, slots=None, grayscale=False: {(0, 0): 0.60 if meta.no == "112" else 0.30}
+        )
+
+        frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        cards = vision.read_kibo_box_cards(frame, {"112"})
+        self.assertEqual([(no, x, y) for no, x, y in cards], [("112", KIBO_BOX_COL_X[0] - 8, KIBO_BOX_ROW_SPRITE_Y[0])])
+
+    def test_equip_full_traversal_empty_triggers_warehouse_rescan(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        k57 = KiboMeta(no="57", sort_key=57.0, id="500057", name="加多利", element="木", race="", stage="", role="", special=False)
+        task = KiboFarmTask(meta=k57, current_casts=0, goal_casts=50, needed_runs=50)
+
+        bot.ctrl = Mock()
+        bot.vision = Mock(all_kibos=[k57])
+        bot.vision.read_kibo_box_cards.return_value = []
+        bot.vision.read_quick_team_equipped_cards.return_value = set()
+        bot.dex_store = Mock()
+        bot.dex_store.records = {"57": {"owned": True, "current_casts": 0, "box_pages": []}}
+        bot.dex_store.get_pending_tasks.return_value = []
+        bot.target_casts = 50
+        bot.auto_higher_tier = False
+        bot.extra_runs = 0
+        bot.max_kibo_boxes = 20
+        bot._last_equip_page = 1
+        bot._skipped_equip_pages = set()
+        bot._emit_status = Mock()
+        frame = np.zeros((10, 10, 3), dtype=np.uint8)
+        bot.vision.is_quick_team_kibo_picker.return_value = True
+        bot._open_team_overview = Mock(return_value=frame)
+        bot._switch_to_preset_team = Mock(return_value=frame)
+        bot._open_quick_team = Mock(return_value=frame)
+        bot._fill_quick_team_characters = Mock(return_value=frame)
+        bot._clear_quick_team = Mock(return_value=frame)
+        bot._quick_team_frame = Mock(return_value=frame)
+        bot._move_quick_team_to_page = Mock(side_effect=lambda f, page: f)
+        bot._wait_for_kibo_box_grid = Mock(side_effect=lambda f, page, **kw: f)
+        bot._enable_kibo_box_names = Mock(side_effect=lambda f, page, **kw: f)
+        bot._turn_kibo_box_page = Mock(return_value=None)
+        bot._finish_quick_team = Mock(return_value=[])
+        bot.scan_kibo_warehouse = Mock()
+
+        self.assertEqual(bot._equip_pending_from_warehouse([task]), [])
+        bot.scan_kibo_warehouse.assert_called_once_with(start_box=1, end_box=0)
+        bot._finish_quick_team.assert_called_once_with([])
+
+    def test_wait_for_kibo_box_grid_accepts_low_contrast_empty_slots_on_last_page(self):
+        frame = np.full((1440, 2560, 3), 120, dtype=np.uint8)
+        for y in KIBO_BOX_ROW_PILL_Y:
+            for x in KIBO_BOX_COL_X:
+                # 模拟空槽仅有一条极浅的底座边缘（约 3.5% 像素 > 20，低于旧阈值 7%）
+                frame[y:y + 2, x - 35:x + 35] = 175
+        edges = VisionEngine.read_kibo_box_grid_edges(frame)
+        self.assertIsNotNone(edges)
+
+    def test_semi_auto_round_skips_warehouse_equip_and_drops_empty_slot(self):
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock(prof={"micro_break_prob": 0.0})
+        bot.vision = Mock()
+        bot.dex_store = Mock(records={})
+        bot.target_casts = 2
+        bot.extra_runs = 0
+        bot.cfg = {"team_preset_number": 8}
+        bot._emit_status = Mock()
+        bot.enter_dungeon_with_preset_team = Mock()
+        bot.return_to_overworld = Mock()
+        bot._wait_for_dungeon_spawn_ready = Mock()
+        bot._walk_forward_until_combat = Mock()
+        bot._switch_to_character = Mock()
+        # 第 1、2 轮：1、2 号位放技能成功，3 号位连续 2 轮未就绪（False）-> 第 3 轮起自动跳过 3 号位
+        bot.target_casts = 3
+        bot._cast_kibo_skill_verified = Mock(side_effect=[True, True, False, True, True, False, True, True])
+        bot._open_pause_menu = Mock(return_value=np.zeros((10, 10, 3), dtype=np.uint8))
+        bot._run_one_way_transition = Mock(return_value=(ScreenState.DUNGEON_PRE_COMBAT, np.zeros((10, 10, 3), dtype=np.uint8)))
+
+        bot.run_semi_auto_round()
+
+        bot.enter_dungeon_with_preset_team.assert_called_once()
+        self.assertEqual(bot._cast_kibo_skill_verified.call_count, 8)
+        bot.ctrl.arm_hotkeys.assert_called_once()
+        bot.ctrl.disarm_hotkeys.assert_called_once()
+
+    def test_centered_window_bounds_accounts_for_high_dpi_work_area(self):
+        from core.desktop_window import _centered_window_bounds
+
+        fake_user32 = SimpleNamespace(
+            SetProcessDPIAware=Mock(),
+            GetDpiForSystem=Mock(return_value=144),
+        )
+        with (
+            patch("core.desktop_window.ctypes.windll", SimpleNamespace(user32=fake_user32)),
+            patch("core.desktop_window.win32api.MonitorFromPoint", return_value=1),
+            patch("core.desktop_window.win32api.GetMonitorInfo", return_value={"Work": (0, 0, 2560, 1368)}),
+        ):
+            bounds = _centered_window_bounds()
+        self.assertEqual(bounds, {"x": 213, "y": 46, "width": 1280, "height": 820})
 
 
 if __name__ == "__main__":

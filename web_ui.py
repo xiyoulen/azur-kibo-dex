@@ -265,7 +265,7 @@ class BotRuntimeManager:
             overlay.set_game_window()
         return self.config
 
-    def start_farming(self, max_batches: int = 0) -> tuple[bool, str]:
+    def start_farming(self, max_batches: int = 0, *, semi_auto: bool = False) -> tuple[bool, str]:
         with self._lock:
             if self.running:
                 return False, "任务已在运行中。"
@@ -274,15 +274,23 @@ class BotRuntimeManager:
                 return False, "未检测到《蓝色星原：旅谣》窗口，请先打开游戏并保持窗口可见（不要最小化）。"
             self.stop_event.clear()
             self.running = True
-            self.task_type = "farming"
+            self.task_type = "semi_auto" if semi_auto else "farming"
             self.bot.reload_config(self.config)
             self.bot.ctrl.arm_hotkeys()
             def _run() -> None:
                 try:
-                    logger.info("启动技能刷取。启动延时=2 秒 停止快捷键=%s", " / ".join(self.stop_shortcuts))
-                    self._on_bot_status({"phase": "准备刷奇波技能", "detail": "即将切回游戏。", "current_batch": []})
+                    mode_name = "半自动刷一轮" if semi_auto else "技能刷取"
+                    logger.info("启动%s。启动延时=2 秒 停止快捷键=%s", mode_name, " / ".join(self.stop_shortcuts))
+                    self._on_bot_status({
+                        "phase": "准备半自动刷取" if semi_auto else "准备刷奇波技能",
+                        "detail": "即将切回游戏，使用已配置的预设编队刷一轮。" if semi_auto else "即将切回游戏。",
+                        "current_batch": [],
+                    })
                     self.bot.ctrl.sleep(2.0)
-                    self.bot.run(max_batches=max_batches)
+                    if semi_auto:
+                        self.bot.run_semi_auto_round()
+                    else:
+                        self.bot.run(max_batches=max_batches)
                 except EmergencyStopException as e:
                     logger.warning("%s", e)
                     self._on_bot_status({"phase": "任务已停止", "detail": "已释放键鼠。", "current_batch": []})
@@ -758,6 +766,7 @@ def api_save_config():
 def api_start():
     mgr = get_mgr()
     data = request.get_json(force=True) or {}
+    semi_auto = bool(data.get("semi_auto", False))
     raw_batches = data.get("max_batches", 0)
     if isinstance(raw_batches, bool):
         return jsonify({"ok": False, "msg": "组数上限请填写 0 或正整数。"}), 400
@@ -767,7 +776,7 @@ def api_start():
         return jsonify({"ok": False, "msg": "组数上限请填写 0 或正整数。"}), 400
     if max_batches < 0:
         return jsonify({"ok": False, "msg": "组数上限不能为负数。"}), 400
-    ok, msg = mgr.start_farming(max_batches=max_batches)
+    ok, msg = mgr.start_farming(max_batches=max_batches, semi_auto=semi_auto)
     return jsonify({"ok": ok, "msg": msg})
 
 

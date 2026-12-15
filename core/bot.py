@@ -355,7 +355,9 @@ class AzurKiboBot:
             else:
                 def back(_: np.ndarray) -> None:
                     if st == ScreenState.TEAM_EXIT_DIALOG:
-                        self.ctrl.click_ref(1677, 882, post_delay=0.32, box_w=170, box_h=38)
+                        ocr_txt = "".join(t[2] for t in self.vision.ocr_roi(frame, (1040, 680, 1520, 760)))
+                        btn_x = 1281 if "开始挑战" in ocr_txt else 1677
+                        self.ctrl.click_ref(btn_x, 882, post_delay=0.32, box_w=170, box_h=38)
                     elif st == ScreenState.DUNGEON_PAUSE:
                         self.ctrl.click_ref(708, 979, post_delay=0.80, box_w=38, box_h=38)
                     else:
@@ -1335,6 +1337,13 @@ class AzurKiboBot:
                     return frame
             now = time.perf_counter()
             if now >= deadline:
+                if not dismiss_panel and self.vision.read_kibo_box_number(frame, quick=quick) == box_number:
+                    self.ctrl.sleep(0.15)
+                    settled = self.grab_frame()
+                    diff = np.abs(settled[700:1160, 350:2230].astype(np.int16) - frame[700:1160, 350:2230].astype(np.int16))
+                    if (diff > 18).mean() <= 0.03 and self.vision.read_kibo_box_number(settled, quick=quick) == box_number:
+                        logger.info("第 %d 页小屋存在低对比度空槽，已确认画面稳定并继续。", box_number)
+                        return settled
                 if dismiss_panel:
                     raise RuntimeError(f"装备后第 {box_number} 页小屋仍未完整显示，已停止且未确认编队。")
                 raise RuntimeError(f"第 {box_number} 页小屋未能完整显示，已停止扫描，保留上次记录。")
@@ -2004,6 +2013,20 @@ class AzurKiboBot:
         expected = {no for no, pages in pages_by_no.items() if min_page in pages}
         return min_page, expected
 
+    def _rescan_and_retry_equip(self) -> list[KiboFarmTask]:
+        self._finish_quick_team([])
+        self.scan_kibo_warehouse(start_box=1, end_box=0)
+        fresh_pending = self.dex_store.get_pending_tasks(
+            self.vision.all_kibos,
+            target_casts=self.target_casts,
+            auto_higher_tier=self.auto_higher_tier,
+            extra_runs=self.extra_runs,
+            limit=999,
+        )
+        if not fresh_pending:
+            return []
+        return self._equip_pending_from_warehouse(fresh_pending, allow_rescan=False)
+
     def _equip_pending_from_warehouse(
         self,
         pending: list[KiboFarmTask],
@@ -2146,20 +2169,12 @@ class AzurKiboBot:
                     "缓存页码第 %d 屋未找到预期奇波，疑似整理过小屋，自动重扫奇波小屋刷新全部位置。",
                     start_page,
                 )
-                self._finish_quick_team([])
-                self.scan_kibo_warehouse(start_box=1, end_box=0)
-                fresh_pending = self.dex_store.get_pending_tasks(
-                    self.vision.all_kibos,
-                    target_casts=self.target_casts,
-                    auto_higher_tier=self.auto_higher_tier,
-                    extra_runs=self.extra_runs,
-                    limit=999,
-                )
-                if not fresh_pending:
-                    return []
-                return self._equip_pending_from_warehouse(fresh_pending, allow_rescan=False)
+                return self._rescan_and_retry_equip()
 
             if wrapped and page + 1 >= start_page:
+                if not equipped and allow_rescan:
+                    logger.info("已遍历全部奇波小屋仍未找到待刷奇波，自动重扫奇波小屋刷新图鉴在仓状态。")
+                    return self._rescan_and_retry_equip()
                 self._finish_quick_team(equipped)
                 self.ctrl.check_stop()
                 return equipped
@@ -2177,6 +2192,9 @@ class AzurKiboBot:
                 self._last_equip_page = 1
             else:
                 self._last_equip_page = 1
+                if not equipped and allow_rescan:
+                    logger.info("已遍历全部奇波小屋仍未找到待刷奇波，自动重扫奇波小屋刷新图鉴在仓状态。")
+                    return self._rescan_and_retry_equip()
                 self._finish_quick_team(equipped)
                 self.ctrl.check_stop()
                 return equipped
@@ -2230,7 +2248,7 @@ class AzurKiboBot:
     def _enter_ridu_from_commissions(self, frame: np.ndarray) -> tuple[ScreenState, np.ndarray]:
         def locate(current: np.ndarray, text: str, roi: tuple[int, int, int, int]) -> tuple[int, int] | None:
             for x, y, label, confidence, _ in self.vision.ocr_roi(current, roi):
-                if confidence >= 0.78 and "".join(label.split()) == text:
+                if confidence >= 0.75 and text in "".join(label.split()):
                     return x, y
             return None
 
@@ -2258,7 +2276,7 @@ class AzurKiboBot:
                         break
                 if entry is None and not entry_attempts:
                     tab = locate(frame, "星协集会", (1340, 1335, 1630, 1425)) or locate(frame, "星协集会", (400, 1310, 2200, 1435))
-            if (entry is not None and previous_entry is not None and math.dist(entry, previous_entry) <= 4
+            if (entry is not None and previous_entry is not None and math.dist(entry, previous_entry) <= 8
                     and entry_attempts < 3 and now >= entry_retry_at):
                 if 2060 <= entry[0] <= 2410 and 650 <= entry[1] <= 810:
                     click_pt = (2180, 830)
@@ -2381,11 +2399,25 @@ class AzurKiboBot:
         if state != ScreenState.STAGE_PREP:
             raise RuntimeError("选择预设小队后未返回出战准备页。")
         logger.info("开始挑战。关卡=%s 预设小队=%d", DUNGEON_STAGE, target_num)
-        state, _ = self._run_one_way_transition(
+        dungeon_entry_states = {
+            ScreenState.DUNGEON_BUFF_BANNER,
+            ScreenState.DUNGEON_PRE_COMBAT,
+            ScreenState.DUNGEON_COMBAT,
+            ScreenState.DUNGEON_RESULTS,
+            ScreenState.DUNGEON_DEFEAT,
+        }
+        state, frame = self._run_one_way_transition(
             frame, ScreenState.STAGE_PREP,
-            {ScreenState.DUNGEON_BUFF_BANNER, ScreenState.DUNGEON_PRE_COMBAT, ScreenState.DUNGEON_COMBAT, ScreenState.DUNGEON_RESULTS, ScreenState.DUNGEON_DEFEAT},
+            dungeon_entry_states | {ScreenState.TEAM_EXIT_DIALOG},
             lambda _: self.ctrl.click_ref(2021, 1207, post_delay=0.8, box_w=250, box_h=44), timeout=SCENE_LOAD_TIMEOUT,
         )
+        if state == ScreenState.TEAM_EXIT_DIALOG:
+            logger.info("检测到「当前编队未满」确认弹窗，点击确认开始挑战。")
+            state, _ = self._run_one_way_transition(
+                frame, ScreenState.TEAM_EXIT_DIALOG,
+                dungeon_entry_states,
+                lambda _: self.ctrl.click_ref(1677, 882, post_delay=0.8, box_w=170, box_h=38), timeout=SCENE_LOAD_TIMEOUT,
+            )
         if state is None:
             raise RuntimeError("点击开始挑战后未能确认进入副本。")
 
@@ -2483,13 +2515,19 @@ class AzurKiboBot:
 
     # 副本内的技能释放、冷却核对和进度保存。
 
-    def run_dungeon_skill_loop(self, equipped_tasks: list[KiboFarmTask]) -> None:
+    def run_dungeon_skill_loop(
+        self,
+        equipped_tasks: list[KiboFarmTask],
+        *,
+        drop_empty_slots_on_first_run: bool = False,
+    ) -> None:
         total_runs = max(t.needed_runs for t in equipped_tasks)
         names_str = ", ".join(f"NO.{t.meta.no} {t.meta.name}（剩余 {t.needed_runs} 次）" for t in equipped_tasks)
         logger.info("开始副本刷取。计划轮次=%d 奇波=%s", total_runs, names_str)
 
         next_break_at = random.randint(6, 11)
         remaining = [task.needed_runs for task in equipped_tasks]
+        missed_streak = [0] * len(equipped_tasks)
         stalled = 0
 
         while any(remaining):
@@ -2503,6 +2541,7 @@ class AzurKiboBot:
             )
             logger.info("开始副本轮次。轮次=%d/%d", run_idx, total_runs)
             confirmed = 0
+            cast_slots_this_round: set[int] = set()
             reached_results = False
             defeated = False
             downed = False
@@ -2522,6 +2561,7 @@ class AzurKiboBot:
                         break
                     if not cast_confirmed:
                         continue
+                    cast_slots_this_round.add(slot_idx)
                     remaining[slot_idx] -= 1
                     confirmed += 1
                     task.current_casts += 1
@@ -2530,6 +2570,18 @@ class AzurKiboBot:
                         rec["current_casts"] = task.current_casts
                         if task.current_casts >= 50:
                             rec["is_completed"] = True
+
+                if drop_empty_slots_on_first_run and confirmed > 0:
+                    for slot_idx in range(len(remaining)):
+                        if remaining[slot_idx] <= 0:
+                            continue
+                        if slot_idx in cast_slots_this_round:
+                            missed_streak[slot_idx] = 0
+                        else:
+                            missed_streak[slot_idx] += 1
+                            if missed_streak[slot_idx] >= 2 and equipped_tasks[slot_idx].current_casts == 0:
+                                remaining[slot_idx] = 0
+                                logger.info("半自动模式：第 %d 号位连续 2 轮未检测到可用奇波技能，后续轮次跳过该位置。", slot_idx + 1)
 
                 self.ctrl.human_pause(base=0.28)
                 if not downed and any(remaining) and (
@@ -2839,6 +2891,66 @@ class AzurKiboBot:
                     self.ctrl.sleep(1.5)
                     self.dex_store.load()
 
+        finally:
+            self.ctrl.disarm_hotkeys()
+            self.ctrl.release_all_keys()
+            self.ctrl.clear_stop_latch()
+
+    def run_semi_auto_round(self) -> None:
+        """半自动模式：跳过自动换奇波，直接使用指定预设编队中已手动装好的奇波刷一轮。"""
+        consecutive_recoveries = 0
+        max_consecutive_recoveries = 2
+        total_needed = max(1, int(self.target_casts) + int(self.extra_runs))
+        semi_tasks = [
+            KiboFarmTask(
+                meta=KiboMeta(
+                    no=f"semi_{idx + 1}",
+                    sort_key=float(idx + 1),
+                    id=f"semi_{idx + 1}",
+                    name=f"{idx + 1}号位奇波",
+                    element="",
+                    race="",
+                    stage="",
+                    role="",
+                    special=False,
+                ),
+                current_casts=0,
+                goal_casts=int(self.target_casts),
+                needed_runs=total_needed,
+            )
+            for idx in range(3)
+        ]
+        self.ctrl.arm_hotkeys()
+        try:
+            self.dex_store.load()
+            while True:
+                active_tasks = [t for t in semi_tasks if t.needed_runs > 0]
+                if not active_tasks:
+                    break
+                try:
+                    self.enter_dungeon_with_preset_team(current_batch=active_tasks)
+                    self.run_dungeon_skill_loop(active_tasks, drop_empty_slots_on_first_run=True)
+                    preset_num = int((getattr(self, "cfg", None) or {}).get("team_preset_number", 10))
+                    logger.info("半自动刷取完成。预设小队=%d 目标次数=%d", preset_num, self.target_casts)
+                    self._emit_status("已完成", f"半自动刷取已完成（目标 {self.target_casts} 次）。", current_batch=[])
+                    break
+                except RuntimeError as exc:
+                    if not self._is_recoverable_runtime_error(exc) or consecutive_recoveries >= max_consecutive_recoveries:
+                        raise
+                    for task in semi_tasks:
+                        task.needed_runs = max(0, total_needed - task.current_casts)
+                    consecutive_recoveries += 1
+                    logger.warning(
+                        "半自动刷取遇到偶发异常（%s），正在退回大世界并续刷 (%d/%d)。",
+                        exc, consecutive_recoveries, max_consecutive_recoveries,
+                    )
+                    self._emit_status(
+                        "异常自动恢复",
+                        f"遇到偶发中断，正在退回大世界并重试（第 {consecutive_recoveries}/{max_consecutive_recoveries} 次）...",
+                    )
+                    self.ctrl.release_all_keys()
+                    self.return_to_overworld()
+                    self.ctrl.sleep(1.5)
         finally:
             self.ctrl.disarm_hotkeys()
             self.ctrl.release_all_keys()

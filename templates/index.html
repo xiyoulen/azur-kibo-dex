@@ -225,6 +225,13 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
       </div>
     </details>
     <details class="side-section">
+      <summary>半自动刷取</summary>
+      <div class="utility">
+        <p class="field-help" style="margin:0 0 4px">适合无法自动装配的奇波：先在游戏预设编队中手动装好 1~3 只奇波，再点击下方按当前目标次数刷取一轮。</p>
+        <button id="btnSemiAuto" class="btn" onclick="startSemiAuto()" title="使用当前预设小队中已手动装好的奇波，跳过自动换奇波，按配置的目标次数刷取一轮。" disabled>开始刷一轮</button>
+      </div>
+    </details>
+    <details class="side-section">
       <summary>游戏键位</summary>
       <div class="hk-grid">
         <div class="field"><label for="hkTeam">编队界面</label><input type="text" id="hkTeam" value="l" onchange="saveConfig()" /></div>
@@ -242,7 +249,7 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
         <button class="btn" onclick="clearDexCache()" title="删除助手的本地记录，下次开始时重新扫描图鉴和小屋。">清空图鉴缓存</button>
       </div>
     </details>
-    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.4</span></div>
+    <div class="footer-note">停止 <kbd id="stopShortcut">F10</kbd> · <span id="appVersionText">v1.0.5</span></div>
   </aside>
   <section class="workspace" aria-labelledby="catalogTitle">
     <header class="workspace-header">
@@ -421,6 +428,7 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
         const running = data.running;
         document.getElementById('btnStart').disabled = running;
         document.getElementById('btnStart').hidden = running;
+        document.getElementById('btnSemiAuto').disabled = running;
         document.getElementById('btnScanDex').disabled = running;
         document.getElementById('btnScanBoxes').disabled = running;
         document.getElementById('btnStop').disabled = !running;
@@ -559,6 +567,22 @@ h1 {font-size:clamp(26px,3vw,36px);letter-spacing:-.045em;margin:0}
         if (!data.ok) alert(data.msg || '启动任务失败。');
       } catch {
         alert('启动任务失败，请检查助手是否已连接。');
+      }
+      fetchStatus();
+    }
+
+    async function startSemiAuto() {
+      if (!await saveConfig()) return;
+      try {
+        const res = await fetch('/api/start', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ max_batches: 1, semi_auto: true })
+        });
+        const data = await res.json();
+        if (!data.ok) alert(data.msg || '启动半自动刷取失败。');
+      } catch {
+        alert('启动半自动刷取失败，请检查助手是否已连接。');
       }
       fetchStatus();
     }

@@ -5,6 +5,7 @@ import ctypes
 import winreg
 from pathlib import Path
 
+import win32api
 import win32con
 import win32gui
 
@@ -53,12 +54,41 @@ def focus_assistant_window(title: str) -> bool:
     return True
 
 
+def _centered_window_bounds(
+    preferred_width: int = 1280,
+    preferred_height: int = 860,
+    min_width: int = 760,
+    min_height: int = 580,
+) -> dict[str, int]:
+    """按主屏工作区与系统 DPI 计算居中的逻辑坐标和尺寸，避免 pywebview 高分屏偏移。"""
+    try:
+        user32 = ctypes.windll.user32
+        try:
+            user32.SetProcessDPIAware()
+        except Exception:
+            pass
+        dpi = int(user32.GetDpiForSystem()) if hasattr(user32, "GetDpiForSystem") else 96
+        scale = max(1.0, dpi / 96.0)
+        monitor = win32api.MonitorFromPoint((0, 0), win32con.MONITOR_DEFAULTTOPRIMARY)
+        wx0, wy0, wx1, wy1 = win32api.GetMonitorInfo(monitor)["Work"]
+        logical_w = (wx1 - wx0) / scale
+        logical_h = (wy1 - wy0) / scale
+        width = min(preferred_width, max(min_width, int(logical_w * 0.90)))
+        height = min(preferred_height, max(min_height, int(logical_h * 0.90)))
+        x = int(wx0 / scale + max(0.0, (logical_w - width) / 2))
+        y = int(wy0 / scale + max(0.0, (logical_h - height) / 2))
+        return {"x": x, "y": y, "width": width, "height": height}
+    except Exception:
+        return {"width": preferred_width, "height": preferred_height}
+
+
 def run_desktop_window(title: str, url: str, icon: Path, profile: Path) -> None:
     import webview
 
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Azur.DexAssistant")
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["ALLOW_FILE_URLS"] = False
-    webview.create_window(title, url, width=1280, height=860, min_size=(760, 580),
-                          background_color="#eff3fa", text_select=True)
+    bounds = _centered_window_bounds()
+    webview.create_window(title, url, min_size=(760, 580),
+                          background_color="#eff3fa", text_select=True, **bounds)
     webview.start(gui="edgechromium", icon=str(icon), private_mode=False, storage_path=str(profile))
