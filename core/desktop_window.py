@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ctypes
+import os
+import sys
 import winreg
 from pathlib import Path
 
@@ -82,7 +84,43 @@ def _centered_window_bounds(
         return {"width": preferred_width, "height": preferred_height}
 
 
+def unblock_bundled_dlls(base_dir: Path | None = None) -> int:
+    """清理从浏览器下载并用系统解压后附带在 DLL 上的 Zone.Identifier 锁定标记，避免 .NET / pythonnet 拒绝加载。"""
+    roots: list[Path] = []
+    if base_dir is not None:
+        roots.append(Path(base_dir))
+    elif getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        roots.append(exe_dir)
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            mp = Path(meipass).resolve()
+            if mp != exe_dir and exe_dir not in mp.parents:
+                roots.append(mp)
+    else:
+        return 0
+
+    removed = 0
+    seen: set[Path] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for ext in ("*.dll", "*.pyd"):
+            for path in root.rglob(ext):
+                if path in seen:
+                    continue
+                seen.add(path)
+                ads = f"{path}:Zone.Identifier"
+                try:
+                    os.remove(ads)
+                    removed += 1
+                except OSError:
+                    pass
+    return removed
+
+
 def run_desktop_window(title: str, url: str, icon: Path, profile: Path) -> None:
+    unblock_bundled_dlls()
     import webview
 
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Azur.DexAssistant")

@@ -899,6 +899,16 @@ def main() -> None:
         threading.Thread(target=server.serve_forever, name="assistant-http", daemon=True).start()
         try:
             run_desktop_window(APP_WINDOW_TITLE, APP_URL, APP_ICON, USER_DIR / "webview")
+        except Exception as exc:
+            logger.exception("桌面窗口启动失败，已回退到系统浏览器打开界面。错误=%s", exc)
+            webbrowser.open(APP_URL)
+            win32api.MessageBox(
+                0,
+                f"内置窗口启动失败，已自动改用默认浏览器打开助手页面：\n{APP_URL}\n\n"
+                f"（错误详情：{exc}）\n使用完毕后关闭此提示框即可退出助手。",
+                APP_WINDOW_TITLE,
+                win32con.MB_ICONWARNING,
+            )
         finally:
             _stop_assistant(mgr)
             server.shutdown()

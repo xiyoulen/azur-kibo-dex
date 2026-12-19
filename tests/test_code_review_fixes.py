@@ -1021,6 +1021,22 @@ class CodeReviewFixTests(unittest.TestCase):
         frame[y - 6:y + 7, x + 29:x + 41] = (128, 132, 136)
         self.assertIs(VisionEngine.read_kibo_box_names_toggle(frame, quick=True), False)
 
+    def test_unblock_bundled_dlls_removes_zone_identifier_ads(self):
+        import os
+        from core.desktop_window import unblock_bundled_dlls
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dll = Path(tmp) / "_internal" / "pythonnet" / "runtime" / "Python.Runtime.dll"
+            dll.parent.mkdir(parents=True, exist_ok=True)
+            dll.write_bytes(b"MZ")
+            ads = f"{dll}:Zone.Identifier"
+            with open(ads, "w", encoding="utf-8") as fh:
+                fh.write("[ZoneTransfer]\nZoneId=3\n")
+            self.assertTrue(os.path.exists(ads))
+            removed = unblock_bundled_dlls(Path(tmp))
+            self.assertEqual(removed, 1)
+            self.assertFalse(os.path.exists(ads))
+
 
 if __name__ == "__main__":
     unittest.main()
