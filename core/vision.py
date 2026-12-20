@@ -788,11 +788,46 @@ class VisionEngine:
         return None
 
     @staticmethod
-    def has_next_kibo_box(frame: np.ndarray, *, quick: bool = False) -> bool:
+    def _detect_page_chevron(patch: np.ndarray, *, left: bool) -> bool:
+        """检测左右翻页箭头 `<` / `>`，同时校验笔画占比与背景反差，防止雪地/亮白背景整片误判为箭头。"""
+        if not isinstance(patch, np.ndarray) or patch.size == 0:
+            return False
+        m = patch.min(axis=2)
+        med = float(np.median(m))
+        if float(m.max()) < 228.0 or (float(m.max()) - med) < 25.0:
+            return False
+        arrow = (m >= 230) & (m >= med + 22.0)
+        frac = float(arrow.mean())
+        if not (0.04 <= frac <= 0.42):
+            return False
+        if left:
+            return bool(
+                arrow[:9, 11:].any()
+                and arrow[12:24, :10].any()
+                and arrow[26:, 11:].any()
+                and not arrow[14:21, 14:].all()
+            )
+        return bool(
+            arrow[:9, :11].any()
+            and arrow[12:24, 12:].any()
+            and arrow[26:, :11].any()
+            and not arrow[14:21, :8].all()
+        )
+
+    @classmethod
+    def has_previous_kibo_box(cls, frame: np.ndarray, *, quick: bool = False) -> bool:
+        if not isinstance(frame, np.ndarray):
+            return True
+        x = 185 if quick else 100
+        return cls._detect_page_chevron(frame[875:910, x - 11 : x + 11], left=True)
+
+    @classmethod
+    def has_next_kibo_box(cls, frame: np.ndarray, *, quick: bool = False) -> bool:
         # 编队展开网格右侧箭头的上、中央和下三段白色笔画。
+        if not isinstance(frame, np.ndarray):
+            return False
         x = 2374 if quick else 2461
-        arrow = frame[875:910, x - 11 : x + 11].min(axis=2) >= 235
-        return bool(arrow[:9, :11].any() and arrow[12:24, 12:].any() and arrow[26:, :11].any())
+        return cls._detect_page_chevron(frame[875:910, x - 11 : x + 11], left=False)
 
     @staticmethod
     def read_kibo_box_grid_edges(frame: np.ndarray) -> Optional[np.ndarray]:
@@ -850,10 +885,11 @@ class VisionEngine:
                     cards.append((x, y))
         return cards
 
-    @staticmethod
-    def has_previous_quick_team_character_page(frame: np.ndarray) -> bool:
-        arrow = frame[875:910, 155:177].min(axis=2) >= 235
-        return bool(arrow[:9, 11:].any() and arrow[12:24, :10].any() and arrow[26:, 11:].any())
+    @classmethod
+    def has_previous_quick_team_character_page(cls, frame: np.ndarray) -> bool:
+        if not isinstance(frame, np.ndarray):
+            return False
+        return cls._detect_page_chevron(frame[875:910, 155:177], left=True)
 
     def is_quick_team_kibo_picker(self, frame: np.ndarray) -> bool:
         title, _ = self.ocr_line(frame, (1145, 532, 1415, 591))

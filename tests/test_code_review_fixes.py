@@ -1037,6 +1037,28 @@ class CodeReviewFixTests(unittest.TestCase):
             self.assertEqual(removed, 1)
             self.assertFalse(os.path.exists(ads))
 
+    def test_page_chevrons_reject_solid_bright_background_and_guard_left_click(self):
+        import cv2
+        # 模拟站在雪地/强光背景下打开快捷编队：整片背景均为 248 亮白色，不应误判为存在左/右翻页箭头
+        snow = np.full((1440, 2560, 3), 248, dtype=np.uint8)
+        self.assertFalse(VisionEngine.has_previous_quick_team_character_page(snow))
+        self.assertFalse(VisionEngine.has_previous_kibo_box(snow, quick=True))
+        self.assertFalse(VisionEngine.has_next_kibo_box(snow, quick=True))
+
+        # 画出真实的左箭头 `<`（灰色模糊底 + 白色三段折线笔画），应正常识别为 True
+        real_bg = np.full((1440, 2560, 3), 155, dtype=np.uint8)
+        cv2.line(real_bg, (171, 879), (160, 892), (250, 250, 250), 3)
+        cv2.line(real_bg, (160, 892), (171, 905), (250, 250, 250), 3)
+        self.assertTrue(VisionEngine.has_previous_quick_team_character_page(real_bg))
+
+        # 当处于第 1 页（左侧无 `<` 箭头）但页码偶发被误读为 11 时，_move_quick_team_to_page(1) 绝不空点左边
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.vision = VisionEngine.__new__(VisionEngine)
+        bot._confirm_kibo_box_number = Mock(return_value=(11, snow))
+        self.assertIs(bot._move_quick_team_to_page(snow, 1), snow)
+        bot.ctrl.click_ref.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

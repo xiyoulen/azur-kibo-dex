@@ -1249,6 +1249,8 @@ class AzurKiboBot:
             observed, frame = self._confirm_kibo_box_number(frame, quick=quick, allowed={number, expected})
         if observed == expected:
             return frame
+        if step < 0 and not self.vision.has_previous_kibo_box(frame, **layout):
+            return None
         had_next = step > 0 and self.vision.has_next_kibo_box(frame, **layout)
         click_delay = 0.10 if quick else 0.35
         self.ctrl.click_ref(x, 892, jitter=False, post_delay=0.04 if verified else click_delay)
@@ -1312,6 +1314,8 @@ class AzurKiboBot:
         box_number, frame = self._confirm_kibo_box_number(frame)
         while box_number != target_page:
             step = 1 if box_number < target_page else -1
+            if step < 0 and target_page == 1 and not self.vision.has_previous_kibo_box(frame, quick=False):
+                return frame
             next_frame = self._turn_kibo_box_page(frame, box_number, step=step)
             if next_frame is None:
                 raise RuntimeError(f"未能打开奇波小屋 {target_page} 号。")
@@ -1822,6 +1826,10 @@ class AzurKiboBot:
             if page == target:
                 return frame
             step = 1 if page < target else -1
+            if step < 0 and not self.vision.has_previous_kibo_box(frame, quick=True):
+                if target == 1:
+                    return frame
+                break
             x = 185 if step < 0 else 2374
             for _ in range(abs(page - target)):
                 self.ctrl.click_ref(x, 892, jitter=False, post_delay=0.11)
