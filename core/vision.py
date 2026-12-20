@@ -778,13 +778,36 @@ class VisionEngine:
     def read_kibo_box_number(self, frame: np.ndarray, *, quick: bool = False) -> Optional[int]:
         name_area = (1155, 542, 1405, 581) if quick else (1145, 525, 1405, 561)
         name, confidence = self.ocr_line(frame, name_area)
-        match = re.search(r"小屋\s*0*([1-9]\d?)\s*号", name)
-        if match and confidence >= 0.70:
+        clean_name = re.sub(r"\s+", "", name.translate(OCR_CHAR_NORMALIZE))
+        match = re.search(r"(?:奇波[\u4e00-\u9fa5]{1,3}|小[\u4e00-\u9fa5]|小屋)0*([1-9]\d?)号", clean_name)
+        if not match:
+            match = re.search(r"奇波小[\u4e00-\u9fa5]0*([1-9]\d?)(?=\D|$)", clean_name)
+        if match and confidence >= 0.62:
             return int(match.group(1))
-        number_area = (1240, 515, 1317, 555) if quick else (1245, 490, 1315, 526)
+
+        number_area = (1263, 523, 1298, 545) if quick else (1263, 503, 1298, 525)
         text, confidence = self.ocr_line(frame, number_area)
-        if confidence >= 0.70 and re.fullmatch(r"0*[1-9]\d?", text.strip()):
-            return int(text)
+        stripped = text.strip()
+        if (confidence >= 0.70 and re.fullmatch(r"0*[1-9]\d?", stripped)) or (
+            confidence >= 0.50 and re.fullmatch(r"0[1-9]", stripped)
+        ):
+            num = int(stripped)
+            if (
+                num in (11, 21)
+                and isinstance(frame, np.ndarray)
+                and frame.shape[0] >= 910
+                and frame.shape[1] >= 2480
+            ):
+                lx = 166 if quick else 100
+                left_patch = frame[875:910, lx - 11 : lx + 11]
+                if (
+                    left_patch.size > 0
+                    and float(np.median(left_patch.min(axis=2))) < 200.0
+                    and not self.has_previous_kibo_box(frame, quick=quick)
+                    and self.has_next_kibo_box(frame, quick=quick)
+                ):
+                    return 1
+            return num
         return None
 
     @staticmethod
@@ -896,7 +919,7 @@ class VisionEngine:
         title = re.sub(r"\s+", "", title)
         if "角色选择" in title:
             return False
-        if "小屋" in title or self.read_kibo_box_number(frame, quick=True) is not None:
+        if "小屋" in title or "奇波小" in title or self.read_kibo_box_number(frame, quick=True) is not None:
             return True
         # 暂时读不到页码时，确认网格里显示的是奇波等级或名字。
         for row, col in ((0, 0), (0, 3), (1, 0), (2, 0)):

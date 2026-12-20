@@ -1095,6 +1095,30 @@ class CodeReviewFixTests(unittest.TestCase):
         self.assertEqual(len(cards), 1)
         self.assertEqual(cards[0][0], "185")
 
+    def test_read_kibo_box_number_handles_mangled_wu_char_and_page1_window_glare(self):
+        import cv2
+        ve = VisionEngine.__new__(VisionEngine)
+
+        # 1. 深色底条中「屋」字贴着小房子底角被误读为「区/营/菱」时，直接从底条稳定读取，不退回半透明顶标
+        for raw_title, expected in [("奇波小区1号", 1), ("奇波小营1号", 1), ("奇波小菱20号", 20)]:
+            ve.ocr_line = Mock(side_effect=[(raw_title, 0.85)])
+            self.assertEqual(ve.read_kibo_box_number(object(), quick=False), expected)
+
+        # 2. 玩家自定义小屋名且第 1 页顶标 `01` 与小房子斜窗粘连误读为 `11` / `21` 时，若左侧无 `<` 且右侧有 `>`，修正回 1
+        page1 = np.full((1440, 2560, 3), 150, dtype=np.uint8)
+        cv2.line(page1, (2455, 879), (2466, 892), (250, 250, 250), 3)
+        cv2.line(page1, (2466, 892), (2455, 905), (250, 250, 250), 3)
+        for misread in ("11", "21"):
+            ve.ocr_line = Mock(side_effect=[("常用坐骑", 0.92), (misread, 0.86)])
+            self.assertEqual(ve.read_kibo_box_number(page1, quick=False), 1)
+
+        # 3. 真正处于第 11 页（左右均有翻页箭头）时，保留真实读数 11
+        page11 = page1.copy()
+        cv2.line(page11, (105, 879), (94, 892), (250, 250, 250), 3)
+        cv2.line(page11, (94, 892), (105, 905), (250, 250, 250), 3)
+        ve.ocr_line = Mock(side_effect=[("常用坐骑", 0.92), ("11", 0.86)])
+        self.assertEqual(ve.read_kibo_box_number(page11, quick=False), 11)
+
 
 if __name__ == "__main__":
     unittest.main()
