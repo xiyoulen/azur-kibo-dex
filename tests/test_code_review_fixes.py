@@ -1045,11 +1045,12 @@ class CodeReviewFixTests(unittest.TestCase):
         self.assertFalse(VisionEngine.has_previous_kibo_box(snow, quick=True))
         self.assertFalse(VisionEngine.has_next_kibo_box(snow, quick=True))
 
-        # 画出真实的左箭头 `<`（灰色模糊底 + 白色三段折线笔画），应正常识别为 True
+        # 画出真实的左箭头 `<`（灰色模糊底 + 白色三段折线笔画，位于 x=160..171），角色与奇波小屋均应正常识别为 True
         real_bg = np.full((1440, 2560, 3), 155, dtype=np.uint8)
         cv2.line(real_bg, (171, 879), (160, 892), (250, 250, 250), 3)
         cv2.line(real_bg, (160, 892), (171, 905), (250, 250, 250), 3)
         self.assertTrue(VisionEngine.has_previous_quick_team_character_page(real_bg))
+        self.assertTrue(VisionEngine.has_previous_kibo_box(real_bg, quick=True))
 
         # 当处于第 1 页（左侧无 `<` 箭头）但页码偶发被误读为 11 时，_move_quick_team_to_page(1) 绝不空点左边
         bot = AzurKiboBot.__new__(AzurKiboBot)
@@ -1058,6 +1059,41 @@ class CodeReviewFixTests(unittest.TestCase):
         bot._confirm_kibo_box_number = Mock(return_value=(11, snow))
         self.assertIs(bot._move_quick_team_to_page(snow, 1), snow)
         bot.ctrl.click_ref.assert_not_called()
+
+        # 当处于第 20 页（左侧有 `<` 箭头 x=160..171）回翻第 1 页时，正常连点 19 次左箭头回第 1 页
+        bot._quick_team_frame = Mock(return_value=snow)
+        bot._confirm_kibo_box_number = Mock(side_effect=[(20, real_bg), (1, snow)])
+        self.assertIs(bot._move_quick_team_to_page(real_bg, 1), snow)
+        self.assertEqual(bot.ctrl.click_ref.call_count, 19)
+
+    def test_read_kibo_box_cards_recovers_truncated_single_char_complex_kanji_name(self):
+        ve = VisionEngine.__new__(VisionEngine)
+        m185 = SimpleNamespace(no="185", name="小狮鹫")
+        m100 = SimpleNamespace(no="100", name="滚地犰")
+        ve.all_kibos = [m185, m100]
+        ve.kibos_by_no = {"185": m185, "100": m100}
+        ve.abort_checker = None
+        ve._has_kibo_status_badge = Mock(return_value=False)
+
+        # 模拟「小狮鹫」位于 (1, 2) 槽位，但单行 OCR 漏掉生僻字「狮鹫」仅返回高置信度单字「小」
+        def fake_ocr_line(_frame, roi):
+            from core.vision import KIBO_BOX_COL_X, KIBO_BOX_ROW_PILL_Y
+            if roi == (KIBO_BOX_COL_X[2] - 58, KIBO_BOX_ROW_PILL_Y[1] - 18, KIBO_BOX_COL_X[2] + 76, KIBO_BOX_ROW_PILL_Y[1] + 18):
+                return ("小", 0.987)
+            return ("", 0.0)
+
+        def fake_sprite_scores(_frame, meta, slots=None, **_kwargs):
+            target_slots = set(slots or ())
+            if (1, 2) not in target_slots:
+                return {}
+            return {(1, 2): 0.573 if meta.no == "185" else 0.440}
+
+        ve.ocr_line = fake_ocr_line
+        ve._score_box_slots_by_pixel_sprite = fake_sprite_scores
+        frame = np.full((1440, 2560, 3), 140, dtype=np.uint8)
+        cards = ve.read_kibo_box_cards(frame, {"185"})
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0][0], "185")
 
 
 if __name__ == "__main__":

@@ -818,7 +818,7 @@ class VisionEngine:
     def has_previous_kibo_box(cls, frame: np.ndarray, *, quick: bool = False) -> bool:
         if not isinstance(frame, np.ndarray):
             return True
-        x = 185 if quick else 100
+        x = 166 if quick else 100
         return cls._detect_page_chevron(frame[875:910, x - 11 : x + 11], left=True)
 
     @classmethod
@@ -1058,7 +1058,7 @@ class VisionEngine:
                     text_agrees = no in likely[slot]
                     if (
                         (text_agrees and best_score >= 0.52 and margin >= 0.08)
-                        or (best_score >= 0.65 and margin >= 0.12)
+                        or (best_score >= 0.56 and margin >= 0.12)
                     ):
                         by_slot[slot] = {no}
                     elif best_score >= 0.55:
@@ -1153,9 +1153,14 @@ class VisionEngine:
                         badged_unmatched_slots.add((row, col))
                     elif is_image and getattr(self, "kibos_by_no", None):
                         likely_nos: set[str] = set()
-                        if score >= 0.35 and re.search(r"[\u4e00-\u9fa5]{2}", name):
+                        hanzi = "".join(re.findall(r"[\u4e00-\u9fa5]", name))
+                        if score >= 0.35 and len(hanzi) >= 2:
                             for cand_name, cand_nos in names.items():
                                 if any(n in targets for n in cand_nos) and SequenceMatcher(None, name, cand_name).ratio() >= 0.66:
+                                    likely_nos.update(n for n in cand_nos if n in targets)
+                        elif score >= 0.75 and len(hanzi) == 1:
+                            for cand_name, cand_nos in names.items():
+                                if hanzi in cand_name and any(n in targets for n in cand_nos):
                                     likely_nos.update(n for n in cand_nos if n in targets)
                         if likely_nos:
                             fuzzy_likely[row, col] = likely_nos
@@ -1233,7 +1238,7 @@ class VisionEngine:
         grayscale: bool,
     ) -> None:
         """对名称未直接命中的槽位先按目标像素筛查，再全图鉴交叉复核确认。"""
-        base_thresh = 0.68 if grayscale else 0.65
+        base_thresh = 0.64 if grayscale else 0.56
         fuzzy_thresh = 0.58 if grayscale else 0.52
         target_hits: dict[tuple[int, int], tuple[float, str]] = {}
         score_kwargs = {"grayscale": True} if grayscale else {}
