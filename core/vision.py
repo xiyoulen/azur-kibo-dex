@@ -263,8 +263,6 @@ class VisionEngine:
     def detect_screen_state(self, frame: np.ndarray) -> ScreenState:
         if self.is_dungeon_defeat(frame):
             return ScreenState.DUNGEON_DEFEAT
-        if self.is_dungeon_results(frame):
-            return ScreenState.DUNGEON_RESULTS
         # 1. 时序暂停 (Esc 副本菜单)
         sc_pause, _ = self.match_ui_template(frame, "pause_title", (550, 580, 1050, 820))
         if sc_pause > 0.78:
@@ -335,6 +333,9 @@ class VisionEngine:
         sc_buff, _ = self.match_ui_template(frame, "buff_close_tip", (1100, 1330, 1460, 1420))
         if sc_buff > 0.72:
             return ScreenState.DUNGEON_BUFF_BANNER
+
+        if self.is_dungeon_results(frame):
+            return ScreenState.DUNGEON_RESULTS
 
         # 7. 编队未启用退出弹窗 & 整理小屋弹窗
         sc_dlg, _ = self.match_ui_template(frame, "dialog_tip_header", (680, 520, 880, 650))
@@ -1476,9 +1477,31 @@ class VisionEngine:
         score, _ = self.match_ui_template(frame, "dungeon_defeat", (960, 340, 1620, 475))
         return score > 0.82
 
+    @staticmethod
+    def _template_has_sharp_edges(tpl: Optional[np.ndarray], min_laplacian: float = 4.0) -> bool:
+        if not isinstance(tpl, np.ndarray) or tpl.size == 0:
+            return False
+        gray = cv2.cvtColor(tpl[:, :, :3], cv2.COLOR_BGR2GRAY) if tpl.ndim == 3 else tpl
+        return float(np.abs(cv2.Laplacian(gray, cv2.CV_16S)).mean()) >= min_laplacian
+
     def is_dungeon_results(self, frame: np.ndarray) -> bool:
-        score, _ = self.match_ui_template(frame, "dungeon_results_title", (1425, 418, 2068, 555))
-        return score > 0.80
+        # 只要左上角副本退出 HUD 仍在画面上，说明仍在副本内，绝不判定为结算页。
+        if isinstance(frame, np.ndarray) and frame.shape[0] >= 130 and frame.shape[1] >= 140:
+            if self.match_ui_template(frame, "dungeon_exit_hud", (20, 10, 135, 125))[0] > 0.72:
+                return False
+        templates = getattr(self, "templates", None)
+        if isinstance(templates, dict) and not self._template_has_sharp_edges(templates.get("dungeon_results_title")):
+            return False
+        score, _ = self.match_ui_template(frame, "dungeon_results_title", (1530, 430, 2145, 565))
+        if score > 0.78:
+            return True
+        if score > 0.58:
+            ret_tpl = templates.get("dungeon_results_return") if isinstance(templates, dict) else None
+            if not isinstance(templates, dict) or self._template_has_sharp_edges(ret_tpl):
+                ret_sc, _ = self.match_ui_template(frame, "dungeon_results_return", (1540, 1215, 1820, 1300))
+                if ret_sc > 0.84:
+                    return True
+        return False
 
     def read_downed_party_slots(self, frame: np.ndarray) -> set[int]:
         downed = set()
@@ -1491,7 +1514,16 @@ class VisionEngine:
         return downed
 
     def match_dungeon_results_return(self, frame: np.ndarray) -> tuple[float, tuple[int, int]]:
-        return self.match_ui_template(frame, "dungeon_results_return", (1540, 1215, 1820, 1300))
+        templates = getattr(self, "templates", None)
+        if not isinstance(templates, dict) or self._template_has_sharp_edges(templates.get("dungeon_results_return")):
+            score, pt = self.match_ui_template(frame, "dungeon_results_return", (1540, 1215, 1820, 1300))
+            if score > 0.80:
+                return score, pt
+        if getattr(self, "ocr", None) is not None and isinstance(frame, np.ndarray) and frame.shape[0] >= 1320:
+            for cx, cy, txt, conf, _ in self.ocr_roi(frame, (1480, 1180, 2100, 1330)):
+                if conf >= 0.65 and "返回" in txt.replace(" ", ""):
+                    return float(conf), (cx, cy)
+        return 0.0, (0, 0)
 
     def is_dungeon_combat_active(self, frame: np.ndarray) -> bool:
         sc_timer, _ = self.match_ui_template(frame, "dungeon_timer_left", (1110, 180, 1310, 270))

@@ -1119,6 +1119,36 @@ class CodeReviewFixTests(unittest.TestCase):
         ve.ocr_line = Mock(side_effect=[("常用坐骑", 0.92), ("11", 0.86)])
         self.assertEqual(ve.read_kibo_box_number(page11, quick=False), 11)
 
+    def test_dungeon_results_templates_are_sharp_and_excluded_during_active_combat(self):
+        import cv2
+        # 1. 仓库中的两张副本结算模板必须具备清晰文字边缘（防止误入空白渐变色块模板）
+        root = Path(__file__).resolve().parent.parent
+        for tpl_name in ("dungeon_results_title.png", "dungeon_results_return.png"):
+            im = cv2.imread(str(root / "assets" / "ui_templates" / tpl_name))
+            self.assertIsNotNone(im, tpl_name)
+            self.assertTrue(VisionEngine._template_has_sharp_edges(im), f"{tpl_name} lacks sharp UI edges")
+
+        # 2. 只要左上角副本退出 HUD 仍在画面上，is_dungeon_results 必须返回 False
+        ve = VisionEngine.__new__(VisionEngine)
+        ve.match_ui_template = Mock(side_effect=lambda _f, name, _roi=None: (
+            (0.92, (65, 60)) if name == "dungeon_exit_hud" else (0.95, (1800, 490))
+        ))
+        combat_frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+        self.assertFalse(ve.is_dungeon_results(combat_frame))
+
+        # 3. _wait_for_skill_frame 偶遇单帧误判但二次复核仍为战斗界面时，不抛出 DungeonResultsReached
+        bot = AzurKiboBot.__new__(AzurKiboBot)
+        bot.ctrl = Mock()
+        bot.grab_frame = Mock(return_value=combat_frame)
+        bot.vision = Mock()
+        bot.vision.detect_screen_state.side_effect = [
+            ScreenState.DUNGEON_RESULTS,
+            ScreenState.DUNGEON_COMBAT,
+            ScreenState.DUNGEON_COMBAT,
+        ]
+        bot.vision.read_downed_party_slots.return_value = set()
+        self.assertIs(bot._wait_for_skill_frame(), combat_frame)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2278,12 +2278,14 @@ class AzurKiboBot:
 
             entry = tab = None
             if state == ScreenState.COMMISSION_PAGE:
-                for roi in ((2060, 650, 2410, 810), (1150, 560, 2100, 960), (120, 560, 1200, 960)):
-                    entry = locate(frame, "日渡尘影", roi)
-                    if entry is not None:
-                        break
+                entry = locate(frame, "日渡尘影", (2060, 650, 2410, 810))
                 if entry is None and not entry_attempts:
                     tab = locate(frame, "星协集会", (1340, 1335, 1630, 1425)) or locate(frame, "星协集会", (400, 1310, 2200, 1435))
+                if entry is None and tab is None:
+                    for roi in ((1150, 560, 2100, 960), (120, 560, 1200, 960)):
+                        entry = locate(frame, "日渡尘影", roi)
+                        if entry is not None:
+                            break
             if (entry is not None and previous_entry is not None and math.dist(entry, previous_entry) <= 8
                     and entry_attempts < 3 and now >= entry_retry_at):
                 if 2060 <= entry[0] <= 2410 and 650 <= entry[1] <= 810:
@@ -2299,6 +2301,8 @@ class AzurKiboBot:
             elif (tab is not None and previous_tab is not None and math.dist(tab, previous_tab) <= 4
                   and tab_attempts < 3 and now >= tab_retry_at):
                 self.ctrl.click_ref(*tab, jitter=False, post_delay=0.70, box_w=130, box_h=28)
+                if not tab_attempts:
+                    deadline = time.perf_counter() + PAGE_TRANSITION_TIMEOUT
                 tab_attempts += 1
                 tab_retry_at = now + 2.6
                 tab = None
@@ -2676,6 +2680,12 @@ class AzurKiboBot:
         if state is None:
             raise RuntimeError("挑战失败页的操作未能完成。")
 
+    def _confirm_dungeon_results(self) -> bool:
+        """二次复核确实停留在副本结算页，避免单帧转场光效误触发结算退出。"""
+        self.ctrl.sleep(0.25)
+        frame = self.grab_frame()
+        return self.vision.detect_screen_state(frame) == ScreenState.DUNGEON_RESULTS
+
     def _wait_for_dungeon_spawn_ready(self, timeout: float = 45.0) -> None:
         deadline = time.perf_counter() + timeout
         while time.perf_counter() < deadline:
@@ -2683,7 +2693,7 @@ class AzurKiboBot:
             st = self.vision.detect_screen_state(frame)
             if st == ScreenState.DUNGEON_DEFEAT:
                 raise DungeonDefeatReached
-            if st == ScreenState.DUNGEON_RESULTS:
+            if st == ScreenState.DUNGEON_RESULTS and self._confirm_dungeon_results():
                 raise DungeonResultsReached
             if st == ScreenState.DUNGEON_BUFF_BANNER:
                 self.ctrl.click_ref(1280, 960, post_delay=0.55, box_w=680, box_h=260)
@@ -2699,7 +2709,7 @@ class AzurKiboBot:
             frame = self.grab_frame()
             if self.vision.is_dungeon_defeat(frame):
                 raise DungeonDefeatReached
-            if self.vision.is_dungeon_results(frame):
+            if self.vision.is_dungeon_results(frame) and self._confirm_dungeon_results():
                 raise DungeonResultsReached
             if self.vision.is_dungeon_combat_active(frame):
                 return
@@ -2742,7 +2752,7 @@ class AzurKiboBot:
                     frame = self.grab_frame()
                     if self.vision.is_dungeon_defeat(frame):
                         raise DungeonDefeatReached
-                    if self.vision.is_dungeon_results(frame):
+                    if self.vision.is_dungeon_results(frame) and self._confirm_dungeon_results():
                         raise DungeonResultsReached
                     if self.vision.detect_screen_state(frame) == ScreenState.DUNGEON_BUFF_BANNER:
                         self.ctrl.key_up(self.hk_forward)
@@ -2778,7 +2788,14 @@ class AzurKiboBot:
         logger.warning("切换角色后未识别到技能就绪。角色槽=%d", slot_idx + 1)
 
     def _wait_for_skill_frame(self) -> np.ndarray:
-        state, frame = self.wait_for_states({ScreenState.DUNGEON_COMBAT, ScreenState.DUNGEON_RESULTS, ScreenState.DUNGEON_DEFEAT}, timeout=12.0)
+        def _ready(st: ScreenState, _f: np.ndarray) -> bool:
+            return st != ScreenState.DUNGEON_RESULTS or self._confirm_dungeon_results()
+
+        state, frame = self.wait_for_states(
+            {ScreenState.DUNGEON_COMBAT, ScreenState.DUNGEON_RESULTS, ScreenState.DUNGEON_DEFEAT},
+            timeout=12.0,
+            ready=_ready,
+        )
         if state == ScreenState.DUNGEON_DEFEAT:
             raise DungeonDefeatReached
         if state == ScreenState.DUNGEON_RESULTS:
