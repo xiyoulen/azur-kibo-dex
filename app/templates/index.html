@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>星临图志助手</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --panel: rgba(18, 28, 48, 0.88);
+    --panel-2: rgba(24, 37, 63, 0.92);
+    --line: rgba(120, 160, 225, 0.16);
+    --accent: #46d4ec;
+    --accent-2: #5b8cff;
+    --ok: #38d996;
+    --warn: #ffb648;
+    --danger: #ff6b81;
+    --ink: #eef4ff;
+    --muted: #93a8cc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+    background: radial-gradient(circle at 15% 0%, #16284c 0%, #0b1220 55%);
+    color: var(--ink);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: rgba(11, 18, 32, 0.92);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-badge {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #061224;
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.4px; }
+  .top-pills { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+  .pill {
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .pill.ok { color: var(--ok); border-color: rgba(56, 217, 150, 0.35); }
+  .pill.warn { color: var(--warn); border-color: rgba(255, 182, 72, 0.35); }
+
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 16px;
+    padding: 16px 20px;
+    overflow: hidden;
+  }
+  .left-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 0 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .status-phase { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+  .status-detail { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+  .progress-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.08);
+    margin-top: 10px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent-2));
+    width: 0%;
+    transition: width 0.25s ease;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--ink);
+    background: var(--panel-2);
+    transition: all 0.15s ease;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, #2bb9d9, #4675f3);
+    border: none;
+    color: #fff;
+  }
+  .btn-danger {
+    background: rgba(255, 107, 129, 0.18);
+    border-color: rgba(255, 107, 129, 0.48);
+    color: #ff94a4;
+  }
+  .form-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+    font-size: 12.5px;
+  }
+  label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+  select, input[type="number"], input[type="text"] {
+    background: rgba(9, 15, 28, 0.85);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 8px;
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 12.5px;
+  }
+  .log-box {
+    background: rgba(7, 12, 22, 0.9);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 10px;
+    height: 128px;
+    overflow-y: auto;
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    color: #b7c8e8;
+    line-height: 1.45;
+  }
+
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .dex-toolbar {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tab {
+    padding: 5px 11px;
+    font-size: 12px;
+    border-radius: 999px;
+  }
+  .tab.active {
+    background: rgba(70, 212, 236, 0.2);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .dex-grid {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  .kibo-card {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: border-color 0.14s ease;
+  }
+  .kibo-card:hover { border-color: var(--accent); }
+  .kibo-card.done { border-color: rgba(56, 217, 150, 0.35); }
+  .kibo-card.unowned { opacity: 0.52; }
+  .k-top { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .k-name { font-size: 14px; font-weight: 700; margin: 4px 0 6px; }
+  .k-tag {
+    display: inline-block;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .tag-done { background: rgba(56,217,150,0.16); color: var(--ok); }
+  .tag-pend { background: rgba(70,212,236,0.16); color: var(--accent); }
+  .tag-miss { background: rgba(255,182,72,0.16); color: var(--warn); }
+  .tag-none { background: rgba(255,255,255,0.07); color: var(--muted); }
+
+  /* 弹窗（实时抓屏自检 & 奇波详情栖息地） */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(4, 8, 16, 0.76);
+    display: none; align-items: center; justify-content: center;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #121d33;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    width: min(860px, 92vw);
+    max-height: 88vh;
+    overflow-y: auto;
+  }
+  .modal img { width: 100%; border-radius: 10px; border: 1px solid var(--line); margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="brand-badge">星临图志助手</span>
+    <h1>星临图志助手</h1>
+  </div>
+  <div class="top-pills">
+    <span id="adminPill" class="pill">检测权限中...</span>
+    <span id="statsPill" class="pill">图鉴加载中...</span>
+    <button onclick="openPreviewModal()">画面诊断</button>
+    <button onclick="window.location.href='/api/logs/export'">导出日志</button>
+    <button class="btn-danger" onclick="quitApp()">退出助手</button>
+  </div>
+</header>
+
+<main>
+  <section class="left-col">
+    <div class="card">
+      <div class="card-title">
+        <span>全自动刷奇波技能</span>
+        <span style="font-size:11.5px;color:var(--muted)">急停快捷键 F10</span>
+      </div>
+      <div id="livePhase" class="status-phase">待机就绪</div>
+      <div id="liveDetail" class="status-detail">正在同步本地状态...</div>
+      <div class="progress-track"><div id="liveBar" class="progress-fill"></div></div>
+      <div class="btn-row">
+        <button id="btnStartFarm" class="btn-primary" onclick="startTask('farm_skills')">开始刷技能</button>
+        <button id="btnStop" class="btn-danger" onclick="stopTask()" disabled>停止 (F10)</button>
+      </div>
+      <div class="btn-row" style="margin-top:7px;">
+        <button id="btnScanBoxes" onclick="startScanBoxes()">无损扫小屋</button>
+        <button id="btnScanDex" onclick="startTask('scan_dex')">增量扫图鉴</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>半自动刷当前编队</span>
+        <span style="font-size:11px;color:var(--muted)">免换宠直刷一轮</span>
+      </div>
+      <div class="status-detail" style="margin-bottom:8px;">
+        提前在指定预设小队装好奇波后点击，按目标次数刷完一轮。
+      </div>
+      <button id="btnSemiAuto" style="width:100%;" onclick="startTask('semi_auto')">启动半自动</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>运行策略设置</span></div>
+      <div class="form-grid">
+        <label>目标释放次数
+          <select id="cfgTarget" onchange="saveCfg()">
+            <option value="50">50 次（满档）</option>
+            <option value="25">25 次</option>
+          </select>
+        </label>
+        <label>专用预设小队
+          <select id="cfgPreset" onchange="saveCfg()">
+            <option value="1">第一小队</option><option value="2">第二小队</option>
+            <option value="3">第三小队</option><option value="4">第四小队</option>
+            <option value="5">第五小队</option><option value="6">第六小队</option>
+            <option value="7">第七小队</option><option value="8">第八小队</option>
+            <option value="9">第九小队</option><option value="10" selected>第十小队</option>
+          </select>
+        </label>
+        <label>操作模式
+          <select id="cfgMode" onchange="saveCfg()">
+            <option value="foreground">前台极速模式（最稳）</option>
+            <option value="background_borrow">后台借鼠（动鼠礼让）</option>
+          </select>
+        </label>
+        <label>游戏进度浮窗
+          <select id="cfgOverlay" onchange="saveCfg()">
+            <option value="1">开启（截屏自动隐形）</option>
+            <option value="0">关闭</option>
+          </select>
+        </label>
+        <label>小屋起始页（可选）
+          <input id="cfgBoxStart" type="number" min="1" max="60" placeholder="默认 1" onchange="saveCfg()" />
+        </label>
+        <label>小屋结束页（可选）
+          <input id="cfgBoxEnd" type="number" min="1" max="60" placeholder="全部" onchange="saveCfg()" />
+        </label>
+      </div>
+      <div class="btn-row" style="margin-top:9px;">
+        <button onclick="resetMissing()">重置小屋暂缺</button>
+        <button onclick="importV1()">同步原版进度</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>游戏窗口大小设置（精确客户区）</span>
+        <span style="font-size:11px;color:var(--muted)">自动扣除标题栏</span>
+      </div>
+      <div class="form-grid">
+        <label style="grid-column: span 2;">常用 16:9 尺寸预设
+          <select id="cfgWinPreset" onchange="onWinPresetChange()">
+            <option value="1920x1080">1920 × 1080（标准 1080p · 2K/4K 屏推荐）</option>
+            <option value="1600x900">1600 × 900（900p 适中窗 · 1080p 屏防标题栏遮挡）</option>
+            <option value="1280x720">1280 × 720（720p 小窗挂机）</option>
+            <option value="2560x1440">2560 × 1440（2K 大窗）</option>
+            <option value="custom">自定义像素宽高...</option>
+          </select>
+        </label>
+        <label>客户区宽度 (px)
+          <input id="cfgWinW" type="number" min="640" max="7680" step="16" value="1920" onchange="onCustomWinSizeChange(true)" />
+        </label>
+        <label>客户区高度 (px)
+          <input id="cfgWinH" type="number" min="360" max="4320" step="9" value="1080" onchange="onCustomWinSizeChange(false)" />
+        </label>
+        <label style="grid-column: span 2;">启动任务时自动调整窗口为此大小
+          <select id="cfgAutoResize" onchange="saveCfg()">
+            <option value="0">手动点击应用</option>
+            <option value="1">每次启动任务自动调整</option>
+          </select>
+        </label>
+      </div>
+      <button class="btn-primary" style="width:100%;margin-top:10px;" onclick="applyGameWindowSize()">立即将游戏窗口改为此大小</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span>运行日志</span></div>
+      <div id="logBox" class="log-box"></div>
+    </div>
+  </section>
+
+  <section class="right-col">
+    <div class="dex-toolbar">
+      <div class="filter-tabs" id="filterTabs">
+        <button class="tab active" data-f="all" onclick="setFilter('all')">全部</button>
+        <button class="tab" data-f="pending" onclick="setFilter('pending')">待刷取</button>
+        <button class="tab" data-f="completed" onclick="setFilter('completed')">已完成</button>
+        <button class="tab" data-f="missing" onclick="setFilter('missing')">小屋暂缺</button>
+        <button class="tab" data-f="unowned" onclick="setFilter('unowned')">未获取</button>
+      </div>
+      <input id="searchInput" type="text" placeholder="搜索编号 / 奇波名 / 属性..." oninput="renderDex()" style="width:210px;" />
+    </div>
+    <div id="dexGrid" class="dex-grid"></div>
+  </section>
+</main>
+
+<div id="modalBackdrop" class="modal-backdrop" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalBody"></div>
+</div>
+
+<script>
+let stateData = null;
+let curFilter = 'all';
+let cfgLoaded = false;
+
+async function api(url, method='GET', body=null) {
+  const opts = { method, headers: {} };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body);
+  }
+  const r = await fetch(url, opts);
+  return await r.json();
+}
+
+async function pollStatus() {
+  try {
+    const d = await api('/api/status');
+    if (!d.ok) return;
+    stateData = d;
+    const adm = document.getElementById('adminPill');
+    adm.textContent = d.is_admin ? '管理员权限已就绪' : '普通权限（建议管理员运行）';
+    adm.className = 'pill ' + (d.is_admin ? 'ok' : 'warn');
+
+    const s = d.stats;
+    document.getElementById('statsPill').textContent =
+      `已获取 ${s.owned}/${s.total} · 已刷满 ${s.completed} · 待刷 ${s.pending} · 暂缺 ${s.missing}`;
+
+    document.getElementById('livePhase').textContent = d.live.phase || '待机就绪';
+    document.getElementById('liveDetail').textContent = d.live.detail || '';
+    const pct = d.live.total_runs > 0 ? Math.min(100, Math.round(d.live.run_idx * 100 / d.live.total_runs)) : 0;
+    document.getElementById('liveBar').style.width = pct + '%';
+
+    document.getElementById('btnStartFarm').disabled = d.running;
+    document.getElementById('btnScanBoxes').disabled = d.running;
+    document.getElementById('btnScanDex').disabled = d.running;
+    document.getElementById('btnSemiAuto').disabled = d.running;
+    document.getElementById('btnStop').disabled = !d.running;
+
+    if (!cfgLoaded) {
+      document.getElementById('cfgTarget').value = String(d.config.target_skill_casts || 50);
+      document.getElementById('cfgPreset').value = String(d.config.team_preset_number || 10);
+      document.getElementById('cfgMode').value = d.config.input_mode || 'foreground';
+      document.getElementById('cfgOverlay').value = d.config.show_progress_overlay ? '1' : '0';
+      document.getElementById('cfgBoxStart').value = d.config.kibo_box_start || '';
+      document.getElementById('cfgBoxEnd').value = d.config.kibo_box_end || '';
+      const gw = d.config.game_window_width || 1920;
+      const gh = d.config.game_window_height || 1080;
+      document.getElementById('cfgWinW').value = gw;
+      document.getElementById('cfgWinH').value = gh;
+      document.getElementById('cfgAutoResize').value = d.config.auto_resize_game_window ? '1' : '0';
+      syncWinPresetSelect(gw, gh);
+      cfgLoaded = true;
+    }
+
+    const lb = document.getElementById('logBox');
+    lb.textContent = (d.logs || []).join('\n');
+    lb.scrollTop = lb.scrollHeight;
+    renderDex();
+  } catch (e) {}
+}
+
+async function saveCfg() {
+  const payload = {
+    target_skill_casts: Number(document.getElementById('cfgTarget').value),
+    team_preset_number: Number(document.getElementById('cfgPreset').value),
+    input_mode: document.getElementById('cfgMode').value,
+    show_progress_overlay: document.getElementById('cfgOverlay').value === '1',
+    kibo_box_start: document.getElementById('cfgBoxStart').value || null,
+    kibo_box_end: document.getElementById('cfgBoxEnd').value || null,
+    game_window_width: Number(document.getElementById('cfgWinW').value) || 1920,
+    game_window_height: Number(document.getElementById('cfgWinH').value) || 1080,
+    auto_resize_game_window: document.getElementById('cfgAutoResize').value === '1',
+  };
+  await api('/api/config', 'POST', payload);
+}
+
+function syncWinPresetSelect(w, h) {
+  const key = `${w}x${h}`;
+  const sel = document.getElementById('cfgWinPreset');
+  const presets = ['1920x1080', '1600x900', '1280x720', '2560x1440'];
+  sel.value = presets.includes(key) ? key : 'custom';
+}
+
+function onWinPresetChange() {
+  const val = document.getElementById('cfgWinPreset').value;
+  if (val !== 'custom') {
+    const [w, h] = val.split('x').map(Number);
+    document.getElementById('cfgWinW').value = w;
+    document.getElementById('cfgWinH').value = h;
+    saveCfg();
+  }
+}
+
+function onCustomWinSizeChange(changedWidth) {
+  const w = Number(document.getElementById('cfgWinW').value) || 1920;
+  let h = Number(document.getElementById('cfgWinH').value) || 1080;
+  syncWinPresetSelect(w, h);
+  saveCfg();
+}
+
+async function applyGameWindowSize() {
+  const w = Number(document.getElementById('cfgWinW').value) || 1920;
+  const h = Number(document.getElementById('cfgWinH').value) || 1080;
+  await saveCfg();
+  const r = await api('/api/window/resize', 'POST', { width: w, height: h });
+  alert(r.msg);
+}
+
+async function quitApp() {
+  if (!confirm('确定要退出星临图志助手吗？')) return;
+  try { await api('/api/app/quit', 'POST'); } catch (e) {}
+  window.close();
+}
+
+async function startTask(kind) {
+  const r = await api('/api/task/start', 'POST', { kind });
+  if (!r.ok) alert(r.msg);
+  pollStatus();
+}
+
+async function startScanBoxes() {
+  const sb = document.getElementById('cfgBoxStart').value || null;
+  const eb = document.getElementById('cfgBoxEnd').value || null;
+  const r = await api('/api/task/start', 'POST', { kind: 'scan_boxes', start_box: sb, end_box: eb });
+  if (!r.ok) alert(r.msg);
+  pollStatus();
+}
+
+async function stopTask() {
+  await api('/api/task/stop', 'POST');
+  pollStatus();
+}
+
+async function resetMissing() {
+  const r = await api('/api/store/reset_missing', 'POST');
+  alert(r.msg);
+  pollStatus();
+}
+
+async function importV1() {
+  const r = await api('/api/store/import_v1', 'POST');
+  alert(r.msg);
+  pollStatus();
+}
+
+function setFilter(f) {
+  curFilter = f;
+  document.querySelectorAll('#filterTabs .tab').forEach(el => {
+    el.classList.toggle('active', el.dataset.f === f);
+  });
+  renderDex();
+}
+
+function renderDex() {
+  if (!stateData) return;
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const grid = document.getElementById('dexGrid');
+  const html = [];
+  for (const k of stateData.kibos) {
+    if (curFilter === 'pending' && !(k.owned && !k.completed && !k.missing_in_box)) continue;
+    if (curFilter === 'completed' && !k.completed) continue;
+    if (curFilter === 'missing' && !(k.owned && k.missing_in_box && !k.completed)) continue;
+    if (curFilter === 'unowned' && k.owned) continue;
+    if (q && !(k.no.toLowerCase().includes(q) || k.name.toLowerCase().includes(q) || (k.element||'').toLowerCase().includes(q))) continue;
+
+    let tagCls = 'tag-none', tagTxt = '未获取', cardCls = 'unowned';
+    if (k.owned) {
+      cardCls = k.completed ? 'done' : '';
+      if (k.completed) { tagCls = 'tag-done'; tagTxt = `已满 (${k.current_casts}次)`; }
+      else if (k.missing_in_box) { tagCls = 'tag-miss'; tagTxt = `小屋暂缺 (${k.current_casts}次)`; }
+      else { tagCls = 'tag-pend'; tagTxt = `待刷 ${k.current_casts}/${stateData.config.target_skill_casts}`; }
+    }
+    const pages = (k.box_pages && k.box_pages.length) ? `第 ${k.box_pages.join(',')} 屋` : '';
+    html.push(`
+      <div class="kibo-card ${cardCls}" onclick='openKiboModal(${JSON.stringify(k.no)})'>
+        <div class="k-top"><span>NO.${k.no}</span><span>${k.element || ''} ${pages}</span></div>
+        <div class="k-name">${k.name}</div>
+        <span class="k-tag ${tagCls}">${tagTxt}</span>
+      </div>
+    `);
+  }
+  grid.innerHTML = html.join('');
+}
+
+function closeModal() {
+  document.getElementById('modalBackdrop').classList.remove('open');
+}
+
+async function openPreviewModal() {
+  const mb = document.getElementById('modalBody');
+  mb.innerHTML = '<div>正在通过窗口级缓冲区捕获游戏画面...</div>';
+  document.getElementById('modalBackdrop').classList.add('open');
+  const d = await api('/api/preview');
+  if (!d.ok) {
+    mb.innerHTML = `<h3 style="margin-top:0;color:var(--danger)">画面自检失败</h3><p>${d.msg}</p><button onclick="closeModal()">关闭</button>`;
+    return;
+  }
+  mb.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;">1920×1080 窗口级画面与图谱自检（UID 已自动脱敏）</h3>
+      <div style="display:flex;gap:8px;">
+        <button onclick="openPreviewModal()">刷新抓屏</button>
+        <button onclick="closeModal()">关闭</button>
+      </div>
+    </div>
+    <p style="font-size:12.5px;color:var(--muted);margin:8px 0;">
+      识别页面节点：<b style="color:var(--accent)">${d.page}</b> ·
+      抓屏后端：<b>${d.backend}</b> (${d.capture_ms} ms) ·
+      原生客户区：<b>${d.resolution}</b> (${d.is_16_by_9 ? '标准 16:9' : '已自动居中修正 16:9'}) ·
+      Q 技能就绪：<b>${d.q_ready ? '是' : '否'}</b> (${d.q_ratio})
+    </p>
+    <img src="${d.image}" alt="preview" />
+  `;
+}
+
+async function openKiboModal(no) {
+  const k = stateData.kibos.find(x => x.no === no);
+  if (!k) return;
+  const mb = document.getElementById('modalBody');
+  const rw = k.rewards || {};
+  let habHtml = '<div style="color:var(--muted);font-size:12.5px;margin-top:10px;">正在查询公开栖息地分布...</div>';
+  mb.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin:0;">NO.${k.no} ${k.name} <span style="font-size:13px;color:var(--muted)">${k.element} · ${k.role}</span></h3>
+      <button onclick="closeModal()">关闭</button>
+    </div>
+    <p style="font-size:12.5px;color:var(--muted);">
+      当前记录次数：<b>${k.current_casts}</b> · 小屋位置：<b>${(k.box_pages||[]).length ? '第 '+k.box_pages.join(', ')+' 屋' : '未定位'}</b> ·
+      等级奖励：<b>${rw.level || '-'}</b> · 六维奖励：<b>${rw.potential || '-'}</b> · 星结奖励：<b>${rw.bond || '-'}</b>
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+      <button onclick="setKiboState('${k.no}','pending')">标为待刷 (0次)</button>
+      <button onclick="setKiboState('${k.no}','completed')">标为已完成</button>
+      <button onclick="setKiboState('${k.no}','missing')">标为小屋暂缺</button>
+      <button onclick="setKiboState('${k.no}','unowned')">标为未获取</button>
+    </div>
+    <div id="habContainer">${habHtml}</div>
+  `;
+  document.getElementById('modalBackdrop').classList.add('open');
+  const hd = await api(`/api/habitat/${encodeURIComponent(k.no)}`);
+  const hc = document.getElementById('habContainer');
+  if (!hc) return;
+  if (!hd.ok || !hd.items.length) {
+    hc.innerHTML = '<div style="color:var(--muted);font-size:12.5px;">该奇波暂无野外固定出没点（通常通过进化或特殊途径获取）。</div>';
+  } else {
+    hc.innerHTML = hd.items.map(it => `
+      <div style="margin-top:12px;">
+        <div style="font-size:13px;font-weight:600;">${it.region_name}（共 ${it.count} 处刷新点）</div>
+        <img src="${it.url}" alt="${it.region_name}" />
+      </div>
+    `).join('');
+  }
+}
+
+async function setKiboState(no, st) {
+  await api('/api/store/toggle_kibo', 'POST', { no, state: st });
+  await pollStatus();
+  closeModal();
+}
+
+pollStatus();
+setInterval(pollStatus, 1000);
+</script>
+</body>
+</html>

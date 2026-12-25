@@ -1,6 +1,6 @@
 {
   "version": "1.0.0.30",
-  "count": 215,
+  "count": 216,
   "pets": [
     {
       "no": "1",
@@ -13,7 +13,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/633cd2ad6a7ef1bf126c615ed6d47aeca2ccb4791bb893cccc8478a8f7af51da.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500258.png"
     },
     {
       "no": "2",
@@ -26,7 +26,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f738cddda20ec1f3191f628cd7aa99455a7cc79b21846348400287166e3c6c27.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500259.png"
     },
     {
       "no": "3",
@@ -39,7 +39,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/71bb0f7bd2c34313ad4d1fdecbf05c8e2e7b95f40d9682d16f2277fdea35e0e2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500260.png"
     },
     {
       "no": "4",
@@ -52,7 +52,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4139f7a4fc7c0af67ca980f2f327964c9c6294ae95caaa9f7c53e83ef4cda745.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500244.png"
     },
     {
       "no": "5",
@@ -65,7 +65,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/49a2f1d8ef5de42d7556bdc597cadd49f5ac077b48a3e7d03932504c246c3bd7.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500245.png"
     },
     {
       "no": "6",
@@ -78,7 +78,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e9fa126bb553c92d1a09671a8c0dcb8ccd43ff90dbcd73f5a7ff6c04211a68d6.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500246.png"
     },
     {
       "no": "7",
@@ -91,7 +91,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/44ffec44194d8cf28eca6c21ee52e554c13545cf902934f35bfdaee414fffd52.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500261.png"
     },
     {
       "no": "8",
@@ -104,7 +104,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c6f3b5eaf3d3add4ce9d3d95194d6a62c5507a5ed453bee1ec0efc6228b96671.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500262.png"
     },
     {
       "no": "9",
@@ -117,7 +117,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6a6b936bf3f347f3f470eee3441b4ecf16964e70de25be1b4432cd6cb5b87ae1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500263.png"
     },
     {
       "no": "10",
@@ -130,7 +130,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5873ad2e79a8199627b2f528f9fa957559a6350bfd21bdc3a326429e217bc941.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500132.png"
     },
     {
       "no": "11A",
@@ -143,7 +143,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/27fbb91932fa80b284febce04cbb969ae4144e7560c91247979b4e5925e52196.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500748.png"
     },
     {
       "no": "12",
@@ -156,7 +156,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8ef1180cefc5a54d548d439191718805d443d0c6683403e7efbba487b32171b0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500023.png"
     },
     {
       "no": "12A",
@@ -169,7 +169,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8e1aafbdb34cb3acec792b9af2e640c1a9fccf718a85d500d35a52742ca4896d.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500297.png"
     },
     {
       "no": "13",
@@ -182,7 +182,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ad82c0f5e0f847ea2c3c74eb93aafdb1176406de098a470315953651a23a3e28.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500024.png"
     },
     {
       "no": "13A",
@@ -195,7 +195,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1885b008da41a5878d1fc2254b8ae9c7ddc097f1e0c4167b8b32d0c3ab408ceb.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500298.png"
     },
     {
       "no": "14",
@@ -208,7 +208,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/af1844ab9300a058a8c6f8433f90fad2fb3ef0c73daca6a43bdcad610b2a0f7e.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500817.png"
     },
     {
       "no": "15",
@@ -221,7 +221,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8cf169cf1eed0ea645bcd314e743dac7cdf479cf05c9bc6dc3a3c1300820d1ce.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500818.png"
     },
     {
       "no": "16",
@@ -234,7 +234,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9cce502c72433e038dfd0235af516a61f95227e327f89178b0b72af628ac2263.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/41fa927d1c799d8f8916f5fd2ea7501e8ec536df60c2a4fc2aab002baf185e42"
     },
     {
       "no": "17",
@@ -247,7 +247,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/032ae5029abe5f5f801d595bfff5fdda961d7ec0530aa71436488b8e66307e6e.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/6818f628830f56752d841878be131355fe103e38b41aa58669fabcc389e9e9a6"
     },
     {
       "no": "18",
@@ -260,7 +260,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e74ccc1841b1ab2765724224d56969bab0050c8b65b576665b2643d86958c721.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500093.png"
     },
     {
       "no": "19",
@@ -273,7 +273,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3a29e6a844c05d42b208bec235aaa94000895eb648d0b9f4ab448019645b5228.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500213.png"
     },
     {
       "no": "20",
@@ -286,7 +286,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0e6913920f149776224891f0744140b66fe4d85057eb98400565de29486e1553.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500005.png"
     },
     {
       "no": "21",
@@ -299,7 +299,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c742f7ce65c5b2b64d747b5c7c0c309bb40b312537909744b727001aeb82e62b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500006.png"
     },
     {
       "no": "22",
@@ -312,7 +312,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/652ea582853f1122e5a325c7ec487930a61117bb31ac54f46db34d30882742a9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500007.png"
     },
     {
       "no": "23",
@@ -325,7 +325,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/70654fd95228a112bc999d5fc07971dc74449f739872b88428e7ca4817ef5d39.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500126.png"
     },
     {
       "no": "24",
@@ -338,7 +338,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/14021d6d0e37214a583ee3b384f336f32b5c8157605e9fad15755feaea090b65.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500127.png"
     },
     {
       "no": "25",
@@ -351,7 +351,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5083e65564f01d0d5d9e729eccde3f80ecdb3d19fc46eeea9b3fd3d2a19b2a64.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500128.png"
     },
     {
       "no": "26",
@@ -364,7 +364,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4c5c2c9db33d0fd13b8dd1b04bdd4cd1018345cf9042023ae1ba5d3456f41814.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500147.png"
     },
     {
       "no": "27",
@@ -377,7 +377,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/53900726c6529be1ae667e921b3d90baa4aeb4a71e5e2bb8fb5e284bdb1dfc4a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500148.png"
     },
     {
       "no": "28",
@@ -390,7 +390,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b05250b6d5f3bc0f5c372e411d5b779312e52add2dfd6ca1f45d0e4f4ae7c24d.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500149.png"
     },
     {
       "no": "29",
@@ -403,7 +403,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/81235249873628ab8a8259412d52c06f835585c767077101f5663d7779c9c5e2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500114.png"
     },
     {
       "no": "30",
@@ -416,7 +416,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/62b7ace7798fbc1ba65a4d641eeef268de3b6127109fa60e064d0d5877e862d1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500115.png"
     },
     {
       "no": "31",
@@ -429,7 +429,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/609d791930a7362b7f3d7a4867e22827a4f9a801ea4c4e166c500f1ccb96c1bc.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500116.png"
     },
     {
       "no": "32",
@@ -442,7 +442,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8c61003b794cb24c24a78b4af39535cc67cc7ca9d884e2a36a9f715c49dd8654.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500002.png"
     },
     {
       "no": "33",
@@ -455,7 +455,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d11b12b09dc94d3540970a6ec5de24c437e348391b7bcec212bb8fc9036821bc.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500003.png"
     },
     {
       "no": "34",
@@ -468,7 +468,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ccdf2a67d388a5893f84587ba8e8112e0b957793ca53df3875221ec8165bd5e6.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500004.png"
     },
     {
       "no": "35",
@@ -481,7 +481,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/a1814bcd4c2a391f1f2de46aba8c87b2f5e7dfd0bbc74afa9278e0915204d0d6.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500173.png"
     },
     {
       "no": "36",
@@ -494,7 +494,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/966c6bc0e560086854a6562c303677dd17ea626928f61a9eedc06aab6c335008.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500174.png"
     },
     {
       "no": "37",
@@ -507,7 +507,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/04abd30fb053892cae491479341a4668f325da6ae0fb5bb56b7daf726d663c87.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500175.png"
     },
     {
       "no": "38",
@@ -520,7 +520,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4eee875ccb5337745884f70f53e3e7dbcd7cc839d1fd76065e5d77d14baef2be.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/bde1387b460e4b81f2864181999594941fa261fd89a3ac0d8ec269b24b6a2760"
     },
     {
       "no": "39",
@@ -533,7 +533,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/59628d5d26ead7a99c3a8b20f81c958e18ec71fddad53be2f83d75cab20ebdd2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500035.png"
     },
     {
       "no": "40",
@@ -546,7 +546,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2def883e367a1476212df5939b2ad7b8f2f32cd21d07bcbb037b3bfd905303f3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500123.png"
     },
     {
       "no": "41",
@@ -559,7 +559,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/dbdf64377e7b1f32a5c6c68d77a3305bb36537275cf49ade57fba0d37a633bb8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500124.png"
     },
     {
       "no": "42",
@@ -572,7 +572,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9e1c4da3db9f52a0833447757c1da4c64c31118b220dfcbad1ddacb3a9339f2f.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500125.png"
     },
     {
       "no": "43",
@@ -585,7 +585,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/07f94b10cc5184a681aa9e36bc8fa3d70b5da7922cf23e64903c8edb38315416.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500046.png"
     },
     {
       "no": "44",
@@ -598,7 +598,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b6fdcf801a70685c2f5b81372a2c946d534ea5004fd86434f1d6d05b7a540ebd.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500047.png"
     },
     {
       "no": "45",
@@ -611,7 +611,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5de0ab0079cd29db816f053d42618b313fe46025a1b5ec0c063cd99bbbd253e0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500048.png"
     },
     {
       "no": "46",
@@ -624,7 +624,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cf85174adbb2e58b6377580a74a62455fb7d58b82776782d7d0f912d2d9a7f53.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500164.png"
     },
     {
       "no": "47",
@@ -637,7 +637,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/61b61ab6a4b7234b8eb2f48b332c2992eeea78ec27aa9e6d9f00024576786b5c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500165.png"
     },
     {
       "no": "48",
@@ -650,7 +650,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/54d95b3e5d52a01b25ab19f3f14b000412af620862e07903173eca63a0920a6b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500166.png"
     },
     {
       "no": "49",
@@ -663,7 +663,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/eccbada127796d768ffc783bc923e157fc11649677019af61d5ab3b71ac54178.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500156.png"
     },
     {
       "no": "49A",
@@ -676,7 +676,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/eccbada127796d768ffc783bc923e157fc11649677019af61d5ab3b71ac54178.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500156.png"
     },
     {
       "no": "50",
@@ -689,7 +689,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/70fa79d1706efa4d6f43d1436cf03298bb3e1e6b7242e65439bec879f98d676c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500157.png"
     },
     {
       "no": "51",
@@ -702,7 +702,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cefcf470d6ab16de4e7a215fe2808f000c1a069572119b216948acb96ca5ab24.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500158.png"
     },
     {
       "no": "52",
@@ -715,7 +715,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2ce985edbb2023a5b8c751f10e3450c5a53a47ebeef8c22d3743cf5c4eca9d8c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500064.png"
     },
     {
       "no": "53",
@@ -728,7 +728,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d51b44459b2d33da1c0949bbf1f9281818c4b15353da499417740bdbb6f74dc2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500353.png"
     },
     {
       "no": "54",
@@ -741,7 +741,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/7a99135152b3fd493c4ac46e1b20d9ec9fbca892c2b45fc04fd26c21b1b18f93.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500065.png"
     },
     {
       "no": "54A",
@@ -754,7 +754,7 @@
       "role": "击破",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/98f19ad1addf30a8ecdfc9f6812ca334f60c62630c9a3151239fcfcd570df4e8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500296.png"
     },
     {
       "no": "55",
@@ -767,7 +767,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f64a56b7dd80cdfa949f2cd15cba09cf7f0062fb3094d8c0f427f13522399caf.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500092.png"
     },
     {
       "no": "56",
@@ -780,7 +780,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e364016b93fda525bbc2e3f0828b05871a64ad379a467c75576dfddddf1ccdc6.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500001.png"
     },
     {
       "no": "57",
@@ -793,7 +793,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b23354430e430ad6f48d85df51612c159fb0f7856c63a9b39293d624ee906dd0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500133.png"
     },
     {
       "no": "57A",
@@ -806,7 +806,7 @@
       "role": "恢复",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b23354430e430ad6f48d85df51612c159fb0f7856c63a9b39293d624ee906dd0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500133.png"
     },
     {
       "no": "58",
@@ -819,7 +819,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/734b1ecc42eb6c74431e9891989b0e1fcad9d0205cc901ea878c2d82b21031f5.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500134.png"
     },
     {
       "no": "59",
@@ -832,7 +832,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9d61308a3b5c1e18ab9dd85ae34914931295e316ddba02ee95936c83cbe5c4d1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500207.png"
     },
     {
       "no": "60",
@@ -845,7 +845,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/531460178e58c126d29b36c2d4f2c1f3d005694b68dd24fa1fd41fdec5054502.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500208.png"
     },
     {
       "no": "61",
@@ -858,7 +858,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5b2d5ecb70a1f28e9f1c78b60c49211fc4dd601fa349e391007398437e03e676.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500209.png"
     },
     {
       "no": "61A",
@@ -871,7 +871,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6e679e35e1f12b528a630ffefa5ea20b2db676a7b227697ca23ffc8d3fd64362.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500751.png"
     },
     {
       "no": "62",
@@ -884,7 +884,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/7e91637e567d9ecbbaf133a9a54a61cad0a86995898461612ae49e8116249876.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500206.png"
     },
     {
       "no": "63",
@@ -897,7 +897,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/234ef8cbad4c131143ade008ecb54c0be3a23a2148e0c75c802deb3ee0edc8af.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500365.png"
     },
     {
       "no": "64",
@@ -910,7 +910,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4a44958d92974a1b3d4c31ec7dbdc97c6f635e34eddeda9c524c2a3d123b8339.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500366.png"
     },
     {
       "no": "65",
@@ -923,7 +923,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6c144c578906626b8a7d96bcba24894e9daa8dbc5410f706fe5cff0e5f148345.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500367.png"
     },
     {
       "no": "66",
@@ -936,7 +936,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3fc621df5752c279268b3de2ba3e5c81a01406e90fc0fa164a1fcb7fe2e4fa11.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500129.png"
     },
     {
       "no": "67",
@@ -949,7 +949,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1bef85dda496beca72870d74a2cc2cc0ee4cf1cf92de41fc9cc0a54ee1097eed.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500130.png"
     },
     {
       "no": "68",
@@ -962,7 +962,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ea66b92e1cb5ecde5b3a7e0654c70e5ffb84a49e766a9f1e999e81c6450b9af3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500131.png"
     },
     {
       "no": "69",
@@ -975,7 +975,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/7807348e9b111651f441a42080a5c26e1f1680f123e4be14ae3afe202accf8b0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500095.png"
     },
     {
       "no": "70",
@@ -988,7 +988,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cf3419474e43a2e37790c629e246e082497f2cebde1c532315affcb6451be605.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500096.png"
     },
     {
       "no": "71",
@@ -1001,7 +1001,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/81a4900af1eccaa5cb3cf373bd8f98313cfa51eecb0554103bdc5a3cc29bf6ae.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500368.png"
     },
     {
       "no": "72",
@@ -1014,7 +1014,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4fcddc563ee2cdce3ab166d208e322b0bdde199c08917162a674fcac08369d2b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500369.png"
     },
     {
       "no": "73",
@@ -1027,7 +1027,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/da1e6ef786aa7fc7d471162d8e6e31c88f0fac0770cfcefe0a9741e224ebd397.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500370.png"
     },
     {
       "no": "74",
@@ -1040,7 +1040,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/29f29f144a103dfe5ac40bffa738fc9d4a758f1495e5aeb169d28e7f0de2fbff.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500819.png"
     },
     {
       "no": "75",
@@ -1053,7 +1053,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9402801d7209b9186c1935f3386c2316f9ceba24231a6d0c303d5dd37687e70c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500820.png"
     },
     {
       "no": "76",
@@ -1066,7 +1066,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1150c47f6e80958471ce5ea32f6283346c74b81e516f6e3008145e554b8b6c35.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500357.png"
     },
     {
       "no": "77",
@@ -1079,7 +1079,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d4f82fee6c112ce40b02941e9b40355badfd36e1b99b57adee2005d05b413423.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500358.png"
     },
     {
       "no": "78",
@@ -1092,7 +1092,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ae82181f4ea2358580a19e97671c7e6f45ffec07421937c0a9aefac7d544ddba.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500037.png"
     },
     {
       "no": "79",
@@ -1105,7 +1105,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3de54cb5ec1e0516c1c537208128e0962267d4be080837dbff2061ab415289d4.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500038.png"
     },
     {
       "no": "80",
@@ -1118,7 +1118,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c449f02a401bc244b803a31febed8997424f4620a4c11c44bbb90d7eddf3c387.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500039.png"
     },
     {
       "no": "81",
@@ -1131,7 +1131,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/93d37733f61e6a53543c4ffb26e51b0a915f83761d5334df2d5ce8f640295236.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500020.png"
     },
     {
       "no": "82",
@@ -1144,7 +1144,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b24757bb5057146a64529f6cc4214a2bc0355cce0a6a411a0f1c780ff5ed110a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500021.png"
     },
     {
       "no": "83",
@@ -1157,7 +1157,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e09d007130c38c7493e03bddf622d794cf9a20c02eca64eae4f1b892563729a2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500022.png"
     },
     {
       "no": "83A",
@@ -1170,7 +1170,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/478c776b4f733fed77cb6b7add8e42a88d2762aeea2260dc861656528d9ab120.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500072.png"
     },
     {
       "no": "83B",
@@ -1183,7 +1183,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/215ce4c3531be651e46618cc82a6e7d9e066af852efd5adfedc869100ab85005.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/5a5de1d3fd5c1f4f84d0c5340cd91af46f70bc365ec0eb24eeef4e22b8335732"
     },
     {
       "no": "84",
@@ -1196,7 +1196,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2aca660e1cca4658982c3c292b51cc61d701eb53dd53d72aeb0b5e0e9982fa95.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500467.png"
     },
     {
       "no": "85",
@@ -1209,7 +1209,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8f808786b58bd854353d24f1a67d80e5decdb005fc866e6dd695e29938116734.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500468.png"
     },
     {
       "no": "86",
@@ -1222,7 +1222,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c40127924a3daf980ff94f34ffe57c90e4b54724b7f857095518cc629f3a6363.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500371.png"
     },
     {
       "no": "87",
@@ -1235,7 +1235,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e1594f5d2768421f2b78ff2cd3ce0e0176f2833074cac5fe620fc88d24a8dd1b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500058.png"
     },
     {
       "no": "88",
@@ -1248,7 +1248,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9f038c0191f29359c2b8967076b258424224ad91e3a40a4f97d7186a6bd8c0f1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500605.png"
     },
     {
       "no": "89",
@@ -1261,7 +1261,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f546bc8c9987b3661c4cd06c1308ab25037edad8a062baa62dcb36823557a22f.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500606.png"
     },
     {
       "no": "90",
@@ -1274,7 +1274,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/76cdde8c944bbdfd6c15c075c713d4ed4dd317b7d945410050c01c783dfe0365.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500469.png"
     },
     {
       "no": "91",
@@ -1287,7 +1287,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e9130fbf370ef131bf7e69ff8b34057e39d9041d70a69ed576ca565c1d3dc08a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500470.png"
     },
     {
       "no": "92",
@@ -1300,7 +1300,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/46dc802b0e75529160240dfe413add239d5d39d9d2485923cc86c81c9f149caa.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500815.png"
     },
     {
       "no": "93",
@@ -1313,7 +1313,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/bdd63ad1e3b499fadd490bfa2d2deb24046aa5c7e6e61be12bb531fb0350f83c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500816.png"
     },
     {
       "no": "94",
@@ -1326,7 +1326,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b1ee7f49b38704aa8c10206706671e7d492a87983e38e2b0f93d6ecbd805d5a4.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500602.png"
     },
     {
       "no": "95",
@@ -1339,7 +1339,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cb2f48e7d25af56aa31591414110a247341a403e419cbc13ad519d719241e037.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500247.png"
     },
     {
       "no": "96",
@@ -1352,7 +1352,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/aa04866e36ebfe668f7e76f78845e025b3e29915282089ac9d5e84c272a61521.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500248.png"
     },
     {
       "no": "97",
@@ -1365,7 +1365,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2c06f386089357b41b539fa3243d8ed46fb6cac2c5bc05de2611bb4be4f4aef8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500249.png"
     },
     {
       "no": "98",
@@ -1378,7 +1378,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c583bbff5ded249089c204e81d5a4a6a9756253997fb2f19027896c76a772def.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500135.png"
     },
     {
       "no": "99",
@@ -1391,7 +1391,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b1d1e13fef4211b65fe7ad0e9dc471c460667c99bc1149e92b2d1a854028efd9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500137.png"
     },
     {
       "no": "100",
@@ -1404,7 +1404,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6f873e838c38704906eeeb0b95045c3242ae65b4a3cbb3c53830ab0662a93862.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500083.png"
     },
     {
       "no": "101",
@@ -1417,7 +1417,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/881d81fdb3810cdfb266804152597ebec43625aa680962683b856efd66596dd3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500084.png"
     },
     {
       "no": "102",
@@ -1430,7 +1430,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/447798c86bf4867de6d3bb4c7d935272b73092a53bbdd4ea5035b84128aa4a71.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500085.png"
     },
     {
       "no": "103",
@@ -1443,7 +1443,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/184ecb56d8a8704704d75ad1eaf15570f49d1570e487f6c0b2e9c68ddaba1010.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500051.png"
     },
     {
       "no": "104",
@@ -1456,7 +1456,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/079107bc1e43cdac3bcbd84bf92f884449388c447a2a2d4f0953035d8a942d63.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500052.png"
     },
     {
       "no": "105",
@@ -1469,7 +1469,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6026a4fa24a7e3bd7f5c8ec8b46d792551f83943164ddbf4906c0512bdc95548.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500053.png"
     },
     {
       "no": "106",
@@ -1482,7 +1482,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b77e7973babd8c8e451918d0744906a7ff968cf43585791b99419309c8002118.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500138.png"
     },
     {
       "no": "107",
@@ -1495,7 +1495,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/89f380e8b1ab6f34bb5ba9dbc09bba661f643825d513705d70a548f9a8023a58.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500139.png"
     },
     {
       "no": "108",
@@ -1508,7 +1508,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1375a5572ce02c85e07e190b3df5197f027f0b6b9988e0095f1ffb0906de8931.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500140.png"
     },
     {
       "no": "109",
@@ -1521,7 +1521,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b1c369002ad036ee0c8cf08522a0921021199d67d2b6bed71a385bbbb33a01e4.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500713.png"
     },
     {
       "no": "110",
@@ -1534,7 +1534,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/957e69c0c1a5e22b67c3185aaff0355e76207da2210eda52a30b64c056a4261b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500714.png"
     },
     {
       "no": "111",
@@ -1547,7 +1547,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e6c0b09fc79eaac96314753b1842171cfb9d67174d5984400ebd457ed4639059.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500715.png"
     },
     {
       "no": "112",
@@ -1560,7 +1560,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3fed17948c1a669394fa06e32a92ea2573eb5561edb0550a372ff82ee6c5904d.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500066.png"
     },
     {
       "no": "113",
@@ -1573,7 +1573,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0c137c9d5a97cfcdf13feee58998fa4b47929ab3b5d36cc100bdf6a1992e98c1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500067.png"
     },
     {
       "no": "114",
@@ -1586,7 +1586,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/844acc95d40dd13261ebf927d467ce6df6d84ca6c470a37fd90eed90b33f7b96.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500068.png"
     },
     {
       "no": "115",
@@ -1599,7 +1599,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2353dc3fc3e8d9bf92348b1b32eb6fe9dd79f89f2296d1ed2f5bd3170d41046b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500117.png"
     },
     {
       "no": "116",
@@ -1612,7 +1612,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b5447a09771c98aae91252a43ba8eda310445f013c72a4a6526a6251827ff4a9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500118.png"
     },
     {
       "no": "116A",
@@ -1625,7 +1625,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/54698214b9e9742fe228ce429f62173b818379253d3141088034e2c78a2bd117.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500753.png"
     },
     {
       "no": "117",
@@ -1638,7 +1638,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/82b383e7938bab1d3afa97b636c5cfdf65deede8948cc8279e8be26760c84bbd.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500354.png"
     },
     {
       "no": "118",
@@ -1651,7 +1651,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/dbc07cf935898720f06cbc9ef0d39edbeafbe1be2b11ec43b9a2ea3297dcf120.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500355.png"
     },
     {
       "no": "119",
@@ -1664,7 +1664,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4c6e9b3c918aa8a3bcbddf9de045353c2306f93702c15017e5e20ef95110d234.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500179.png"
     },
     {
       "no": "120",
@@ -1677,7 +1677,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/a6a5ad5a6cc085d403df22bfeda27c8377bc77319277e55823c7841784c6c0f5.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500180.png"
     },
     {
       "no": "121",
@@ -1690,7 +1690,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/92154a245452a441d0cfeb486cb0e937bd8f18267228bc14538a25ecba83dd3c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500181.png"
     },
     {
       "no": "122",
@@ -1703,7 +1703,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0fb6019e18f1d28580b4e4b4be77d0b5531a43297864572177a7195457c02c3b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500557.png"
     },
     {
       "no": "122A",
@@ -1716,7 +1716,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b7054555a66ae5cda3c23c183ae7a04ecce15e853885db1cde70d183ef5aafb7.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500750.png"
     },
     {
       "no": "123",
@@ -1729,7 +1729,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0189227345bb82722ca59b43448b7209c382d42085e6bfdf5e0582b57071cce9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500558.png"
     },
     {
       "no": "124",
@@ -1742,7 +1742,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/32611a6c39194c2999caacbd50ba596e749af1f8d12b602dc9b4467fd681064b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500214.png"
     },
     {
       "no": "125",
@@ -1755,7 +1755,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/40cdc1e5ae4bd4910776bce0a36c1b74a29f4cddfafe9fa4059f244f8bce308a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500215.png"
     },
     {
       "no": "126",
@@ -1768,7 +1768,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d2f11c9aaaacfa26ce236eb1fe3fa55a13c9448eb372f86d4267e5fcb8228209.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500216.png"
     },
     {
       "no": "127",
@@ -1781,7 +1781,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f5b31776c1e7f19e8d4eab0afbcfb3de3079cf69807539127c09b4d304345dfc.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500399.png"
     },
     {
       "no": "127A",
@@ -1794,7 +1794,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/37bcceabe06ecc53d0f35ee4617b77f36747f90e29421493631856e247e5c31c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500752.png"
     },
     {
       "no": "128",
@@ -1807,7 +1807,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/79c275f8b7a90c75040e750fcb881bf899416ce7c396c9ce3e8d7403cf5f75bf.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500599.png"
     },
     {
       "no": "129",
@@ -1820,7 +1820,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3b98ec829f6f255ff173810d9bc998f9b91b834f3e30804a2f74579164d45b5d.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500600.png"
     },
     {
       "no": "130",
@@ -1833,7 +1833,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9d84c6e802dd8fc7a0d29603568703ee7e5ea3708cebaf82e72a81b61bef181b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500601.png"
     },
     {
       "no": "131",
@@ -1846,7 +1846,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b2b7256119ecff436f494771e26191181aeebf6f79ee22e1a19b20eb7111b40a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500211.png"
     },
     {
       "no": "132",
@@ -1859,7 +1859,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/51752147f63f27b96f04ddc3c4acc3578df4d711b888c9750115ea24d219a5e0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500212.png"
     },
     {
       "no": "133",
@@ -1872,7 +1872,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b7996fa443bd2fc1afb7fe68731b0ea8a7dc9bd1e1251a250fb56fac0ced58b5.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500097.png"
     },
     {
       "no": "134",
@@ -1885,7 +1885,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/92754f50b7160806889165aececf491fd533275c85114570b34145312c1ff08c.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500098.png"
     },
     {
       "no": "135",
@@ -1898,7 +1898,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ecf7e34831569bfbb89b79e832941842a8189e1fceabe7d65c1a44c3155bd7db.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/cc12c0f8a7c77ebaa20321c2279e2a901a08f3549a278e4db0751b5058990c6b"
     },
     {
       "no": "136",
@@ -1911,7 +1911,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3dc0d53641fc08890bcc1f23e3afd80c4fe8b7fe12433f97e8b20bee2ae4a2c3.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/9e40f7e63776abc9afaf2585ff54e801b5cfe567abdb4e8bb6bbc01bad802062"
     },
     {
       "no": "137",
@@ -1924,7 +1924,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c72af8a9e2846c9eaa17933e57e5cbd152183aee73e149baf8ffa51b29b553da.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500186.png"
     },
     {
       "no": "138",
@@ -1937,7 +1937,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f5fe2fee1a309f9ae1dab9202842b3a800aee4ae26d6c5f93b8c6f7cfc1a9849.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500187.png"
     },
     {
       "no": "139",
@@ -1950,7 +1950,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/85e7cca0085c8354474977e3db38821cec707177344499f7b6fd306539ebe5f7.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500419.png"
     },
     {
       "no": "140",
@@ -1963,7 +1963,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5f477c73fb348ec885c8cb7491e98eb8a072c7399bdc03c463e59b9b796fc0cc.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500420.png"
     },
     {
       "no": "141",
@@ -1976,7 +1976,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/77944ee200b464577b24997c985f4810a0f381a53b96e9e8746da981ebbc4fc8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500421.png"
     },
     {
       "no": "142",
@@ -1989,7 +1989,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/933d949e41257e32be8cbc3aa5fdfdc3e0a6d315f8f91e728c94aeab943821a1.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500254.png"
     },
     {
       "no": "143",
@@ -2002,7 +2002,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3616b63173336f4c704dcdf5103c5f55d98e512641597a5c6f9004a24f4288d9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500255.png"
     },
     {
       "no": "144",
@@ -2015,7 +2015,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5c24c13669eab0bd38d416a6f5602a12aaac3fa6aaff1b829efd8e1b85204a46.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500256.png"
     },
     {
       "no": "145",
@@ -2028,7 +2028,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/eb077360f3f6e838d97bd4d47da39270981a716b425309067d2176a7a5f967b0.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500057.png"
     },
     {
       "no": "145A",
@@ -2041,7 +2041,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/30111d6740fa56ebc0a3501580a497a6c70e39f0b5599ef77e8e8773bdd90d2a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500091.png"
     },
     {
       "no": "146",
@@ -2054,7 +2054,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ead6c572c5ad639ed4f5c96f73e295d00348bd4766a19e1b95d3aa41b108e6bb.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500025.png"
     },
     {
       "no": "147",
@@ -2067,7 +2067,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/547693bb417fb8ce623118f9374eb2d3e6e3b1bbe10a45373bd18d429c95f348.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500231.png"
     },
     {
       "no": "148",
@@ -2080,7 +2080,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/db356e508cb57931eae692e817a6ec8ddd18486e76223ec88def2f6b8031a9e9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500812.png"
     },
     {
       "no": "149",
@@ -2093,7 +2093,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/f8f7875508b360ce18c253ec08f6d811715c367ce134e8383064b12d7b74ad2b.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500813.png"
     },
     {
       "no": "150",
@@ -2106,7 +2106,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/091edbeffed1637c03eed31ee3e1e0aa3a4db8562023aea56dde8ca431901351.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500814.png"
     },
     {
       "no": "151",
@@ -2119,7 +2119,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0429f50327b79990f2d9d561678612e96541e60d83d9ed58522695ff447aab98.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500516.png"
     },
     {
       "no": "152",
@@ -2132,7 +2132,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/915f1eacee9acf5626ccd2afb8d5c1c96a6576b61fe0735ef45f9b7e4a65dc7a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500517.png"
     },
     {
       "no": "153",
@@ -2145,7 +2145,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b6f2b1fe0662a9fa8ac391ce58cc32b140952cf490b039bd6bc25909e0129d08.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500518.png"
     },
     {
       "no": "154",
@@ -2158,7 +2158,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/62d4d4d4416c87fdb479088d7e5b96aae008e32f9b5a9b20190a845be35089f3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500293.png"
     },
     {
       "no": "155",
@@ -2171,7 +2171,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0d3196073353cf7b344187ff041fd3d14a60c02f8bd992548ddadc631986abb8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500294.png"
     },
     {
       "no": "156",
@@ -2184,7 +2184,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c96fcfeb4efe77c57a07a5b9790b9167653340498b9690f773ebb7f3e38c0e99.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500295.png"
     },
     {
       "no": "157",
@@ -2197,7 +2197,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8f846639e3c1b03c36d94d2e5722b71faaf1d8cacab1eba690e5d06fa4e001d8.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/59ff317ee2753506197c32224af8a5988fb3b232d6be4b274cc6214ec4a557f3"
     },
     {
       "no": "158",
@@ -2210,7 +2210,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/145ad51d5040c9a3b4945ee3a7cf206feea186901fe7898cc231472e2acb474c.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/84755d3985029b2330bbef87bad5edf8bf9605ebe403b2d55e4f63990fcebbbb"
     },
     {
       "no": "159",
@@ -2223,7 +2223,20 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/791f24424d49208cd6aa77680e65cb61ba6060c1c3f24fb8d559ee8f90f2a33f.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/52ed77174b650ee7937a525c98af572f3bfac62e176605a154b3e8b3a4e4e2de"
+    },
+    {
+      "no": "159A",
+      "sort_key": 159.01,
+      "id": "500639",
+      "name": "薄金鬼",
+      "element": "暗",
+      "race": "幻生类·精怪族",
+      "stage": "成熟期",
+      "role": "辅助",
+      "special": true,
+      "has_shiny": false,
+      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d97a49c590fea6d695e7aa2e5cfe24d139b5f57b11aa3231cfd11ac542e05c05.webp"
     },
     {
       "no": "160",
@@ -2236,7 +2249,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e6bdb746aa6242d2cfd6cb8e7db8977633bd6fcf72e579675f43b7bf5ba48e9a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500040.png"
     },
     {
       "no": "161",
@@ -2249,7 +2262,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/47b60afb3dc72fcddfbc7f33d5d67ba31439a49c7ea6abd4edbf60f4cf9108d3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500041.png"
     },
     {
       "no": "162",
@@ -2262,7 +2275,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/5d99856a4dd78ee6c864c94d0df510c553a048a8872f9e4756022c64882ef92a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500042.png"
     },
     {
       "no": "163",
@@ -2275,7 +2288,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6cdc0b7aaa2b50bfdcc0989453e1f0a3876e94633acd0220d8111ac2ef043f97.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500576.png"
     },
     {
       "no": "164",
@@ -2288,7 +2301,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6cb2c1b4cd0a3273a1b4c52aeb6e00b472b627ed068db32cf94f80971a2b1ef3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500082.png"
     },
     {
       "no": "165A",
@@ -2301,7 +2314,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ce0d641ebc1c5bc3a58157ec72e31677ef6a9920371b698c89c2772956571fef.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500309.png"
     },
     {
       "no": "166",
@@ -2314,7 +2327,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b4b4d982a5eeca8cbeea9efe0840287050277ad0f6357b8c1af9640b9a5228e2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500167.png"
     },
     {
       "no": "166A",
@@ -2327,7 +2340,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/80454aaffad4fb2f05edd44e9f90e879165ed856a6d319031fad5fa7eed1e49e.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500490.png"
     },
     {
       "no": "167",
@@ -2340,7 +2353,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b11bd8af7ed35ef0c0b98c56f5b7e04b6592b726cba7ac7a8906ab3407549f46.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500168.png"
     },
     {
       "no": "168",
@@ -2353,7 +2366,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c07ded05fb96d2c2b299a63d697359894f20d29423bd1945048f164a9da49964.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500043.png"
     },
     {
       "no": "169",
@@ -2366,7 +2379,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c730dda2e76a289caf1f97d08bfbcfda5e41480b41ca94a6ae9923b69041a716.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500044.png"
     },
     {
       "no": "170",
@@ -2379,7 +2392,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0e00ee82546445a6baef1379de4c9c8710ca3cb9fbb339cbbeebc2fbc24e2764.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500045.png"
     },
     {
       "no": "171",
@@ -2392,7 +2405,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/42bd82e449d16e41ad18d33404651f181791e8901938a0be4bed56454d569ec2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500185.png"
     },
     {
       "no": "172",
@@ -2405,7 +2418,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cf04e9565afa60718bb7188d42d72420e5404a75cb8172fbf76eb1524cc88a6a.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500573.png"
     },
     {
       "no": "173",
@@ -2418,7 +2431,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/a12417feb247cc0f2ca723c40024c29beee5c07c92547eb0ceb8682f9dc747c2.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500574.png"
     },
     {
       "no": "174",
@@ -2431,7 +2444,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/88274277889ff7d9c2f8117967dad01c3385cc708a33cc60d19303a9f40f3abf.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500575.png"
     },
     {
       "no": "175",
@@ -2444,7 +2457,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/cca0b327d9dbe8e404141f1d1eff4b198a6860f5358d233d6cea7541a9d9bab5.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500360.png"
     },
     {
       "no": "176",
@@ -2457,7 +2470,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/770f2512e78599b880458dff7aca56029549b5a4afd26b12f26dbef9f5f91487.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500069.png"
     },
     {
       "no": "177",
@@ -2470,7 +2483,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/3a097a71a63d12af1c49892e8e1fb5f26ab8293fb26bc5a37a4ae7bc262bf083.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500070.png"
     },
     {
       "no": "178",
@@ -2483,7 +2496,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/be044c96fd3672ba10ea89d0105fce3c8daf387d8131fcf7674017a74399a796.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500079.png"
     },
     {
       "no": "179",
@@ -2496,7 +2509,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/ba849901652d8311a02a21c95166eec2b4cee60530bf02121122c48f862edb15.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500080.png"
     },
     {
       "no": "180",
@@ -2509,7 +2522,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/324083bd76678905ac8360e9c6f7c482eb5e324c840fc1147946f96c97d02c85.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500081.png"
     },
     {
       "no": "181",
@@ -2522,7 +2535,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1643853bc18beb6a23f8033a17e199d1c366158ad094c96d7a512d52f21e5906.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500609.png"
     },
     {
       "no": "182",
@@ -2535,7 +2548,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c3d44c192fd7a521a7098395be44a2758288fa76cbb7e0dfae786ea17cc65038.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500610.png"
     },
     {
       "no": "183",
@@ -2548,7 +2561,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/08cbefb4ed623efedc5a4ec0ef6f04e58fc82f8422ea4eb2cc93a87f2ea64fac.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500611.png"
     },
     {
       "no": "184",
@@ -2561,7 +2574,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/210aedfbae9b742408f99fcfc13f692f66735caf7701e9de11fdf4b7f17ba1b8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500054.png"
     },
     {
       "no": "184A",
@@ -2574,7 +2587,7 @@
       "role": "辅助",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/fbc9ecc8bd8a7602f28e1376f17d5ae0a84ec40077a958af274c9867ca18ba41.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500544.png"
     },
     {
       "no": "185",
@@ -2587,7 +2600,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/e4a9dbd751939e929b1f821212a037f2edc81e592c391c70606f97d78cc4b813.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500055.png"
     },
     {
       "no": "186",
@@ -2600,7 +2613,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/c7f669d3c1ef1869f0a7d11e08d8aed85e7ff924baa5752b2ea8ba628b2672ac.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500056.png"
     },
     {
       "no": "187",
@@ -2613,7 +2626,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/8d1209dad91ea78750b3a80baddeaf2b746b473efc101558a2158278f6eaede8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500304.png"
     },
     {
       "no": "188",
@@ -2626,7 +2639,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/80b55311f3c199044ed5e745a183a97a446e15250ade0a2f584f0e237b0f4e32.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500305.png"
     },
     {
       "no": "189",
@@ -2639,7 +2652,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/fc03278e2665ace38d6be7cfc04a1b4b57eae5957248c57bfcf025f9ac2e0581.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500306.png"
     },
     {
       "no": "190",
@@ -2652,7 +2665,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/1d89e99294753adbda65b4c7841a8d015be4f29b0ae47915c59c24b2c841b9b4.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500110.png"
     },
     {
       "no": "191",
@@ -2665,7 +2678,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/9babe2851c2eb99e23e74147271e27f06e5e38a37c63b921064147c57f724be9.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500111.png"
     },
     {
       "no": "192",
@@ -2678,7 +2691,7 @@
       "role": "击破",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/6852f467a9cad1848339ef214f78173147a0d72a49af2a0bf63f2a9859b8fbd5.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500026.png"
     },
     {
       "no": "193",
@@ -2691,7 +2704,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/b756abc4300cd9ae87f0f608c78fd0ef60b9fd71fc33f72cff91cc06766d1dc3.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500764.png"
     },
     {
       "no": "194",
@@ -2704,7 +2717,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/d913ba79c8a986580a3d1ff1a434f5c40099c7ff8cb7edcb577e783feb92a0f4.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500765.png"
     },
     {
       "no": "195",
@@ -2717,7 +2730,7 @@
       "role": "输出",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/a5d3dc8a70a3846fd610ebe2e31881b8da7dfaafda6ae56486f28a4823df29a6.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500766.png"
     },
     {
       "no": "196",
@@ -2730,7 +2743,7 @@
       "role": "恢复",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/0bb224e83c982c52558fbaae5ea37381ca298a23f8fd5ed681669dd18eb8f4ba.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500537.png"
     },
     {
       "no": "197",
@@ -2743,7 +2756,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/2ca1a05d670223d09df80e123281815f495bc603799b07f1139f7d70b6f7fff8.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500364.png"
     },
     {
       "no": "198",
@@ -2756,7 +2769,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/4085b20262083aad7362ae139361d239817b64866ffbc94b020a09eb61d6429c.webp"
+      "wiki_thumb": "https://promilia.wiki/api/media/v1/6c75b895bc7e05eda6fdf8772d6d907bf70e6b4b62e6fcd755c0aae0e9c00f44"
     },
     {
       "no": "199",
@@ -2769,7 +2782,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/67d617fe9c292b2fbe46ef255ecaf72eecede0be99b5ab05c9bd1f23c7faa261.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500220.png"
     },
     {
       "no": "200",
@@ -2782,7 +2795,7 @@
       "role": "辅助",
       "special": false,
       "has_shiny": true,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/65dc5550f7e9465e309525c4787d343c000c84b489135cb346e9714bfbe34d31.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500313.png"
     },
     {
       "no": "200A",
@@ -2795,7 +2808,7 @@
       "role": "输出",
       "special": true,
       "has_shiny": false,
-      "wiki_thumb": "https://promilia.wiki/media/catalog-thumbs/65f4d48e39f13b68d3472845094bed4302cf498b5c42e2e926f577d932b574bc.webp"
+      "wiki_thumb": "https://promilia.wiki/media/cbt3/Tex_icon_pet_500755.png"
     }
   ]
 }

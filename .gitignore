@@ -8,11 +8,12 @@ venv/
 .pytest_cache/
 .ruff_cache/
 
-# 构建产物
+# 构建与热更新暂存产物
 build/
 dist/
+.update_staging/
 
-# 运行态用户数据（含个人配置、图鉴进度、日志、缓存与 WebView 数据）
+# 运行态用户数据（含个人配置、图鉴进度、在线热更新词表、日志与缓存）
 user_data/
 用户数据/
 logs/
