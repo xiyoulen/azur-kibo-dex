@@ -1664,7 +1664,7 @@ class AzurMainWindow(QMainWindow):
         h_path = QHBoxLayout()
         h_path.addWidget(QLabel("客户端路径："))
         self.edt_game_path = QLineEdit()
-        self.edt_game_path.setPlaceholderText("留空将在启动任务时自动检测 AzurPromilia.exe 路径")
+        self.edt_game_path.setPlaceholderText("留空将在启动任务时自动检测官方启动器 launcher.exe 路径")
         self.edt_game_path.editingFinished.connect(self._on_game_path_edited)
         self.btn_detect_game = QPushButton("自动检测")
         self.btn_detect_game.clicked.connect(self._on_detect_game_path_clicked)
@@ -1990,9 +1990,9 @@ class AzurMainWindow(QMainWindow):
         start_dir = str(Path(cur).parent) if cur and Path(cur).parent.is_dir() else str(Path.home() / "Desktop")
         chosen, _ = QFileDialog.getOpenFileName(
             self,
-            "选择《蓝色星原：旅谣》客户端 (AzurPromilia.exe)",
+            "选择《蓝色星原：旅谣》官方启动器或客户端 (launcher.exe / AzurPromilia.exe)",
             start_dir,
-            "游戏客户端 (AzurPromilia.exe launcher.exe *.exe *.lnk)",
+            "游戏启动器或客户端 (launcher.exe AzurPromilia.exe *.exe *.lnk)",
         )
         if not chosen:
             return

@@ -482,6 +482,12 @@ class DungeonCombatHelper:
             while not t0.reached():
                 frame = self.ctx.grab()
                 if self.ctx.navigator.handle_popups(self.ctx, frame, allow_popups={"buff_banner"}):
+                    # 增益横幅弹窗关闭会吞掉此前已按下的前进键状态，需重新按下前进键并重置冲刺计时
+                    self.ctx.input.key_up(hk_forward)
+                    self.ctx.sleep(0.06)
+                    self.ctx.input.key_down(hk_forward)
+                    sprinted = False
+                    t0.reset()
                     continue
                 page = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
                 if page in ("DUNGEON_RESULTS", "DUNGEON_DEFEAT"):

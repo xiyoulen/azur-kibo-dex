@@ -952,7 +952,7 @@ def test_game_path_detection_resolution_and_launch_to_overworld(tmp_path: Path, 
     from engine.matcher import OcrDetection
     import tasks.launch_game as lg
 
-    # 1. 验证路径归一：传入游戏根目录、launcher.exe 或 .lnk 快捷方式时均优先解析到真实的 AzurPromilia.exe
+    # 1. 验证路径归一：存在官方启动器 <ver>/launcher.exe 时一律优先解析到 launcher.exe（满足游戏 SDK 启动会话要求）；无启动器时回退 AzurPromilia.exe
     install_root = tmp_path / "AzurPromilia"
     launcher_dir = install_root / "1.0.2.2"
     game_dir = install_root / "AzurPromilia_Game"
@@ -963,14 +963,20 @@ def test_game_path_detection_resolution_and_launch_to_overworld(tmp_path: Path, 
     fake_launcher.write_bytes(b"MZ_LAUNCHER")
     fake_game.write_bytes(b"MZ_GAME")
 
-    assert lg.resolve_game_exe_path(fake_game) == fake_game.resolve()
-    assert lg.resolve_game_exe_path(fake_launcher) == fake_game.resolve()
-    assert lg.resolve_game_exe_path(install_root) == fake_game.resolve()
-    assert lg.resolve_game_exe_path(f'"{fake_launcher}" source=2') == fake_game.resolve()
+    assert lg.resolve_game_exe_path(fake_game) == fake_launcher.resolve()
+    assert lg.resolve_game_exe_path(fake_launcher) == fake_launcher.resolve()
+    assert lg.resolve_game_exe_path(install_root) == fake_launcher.resolve()
+    assert lg.resolve_game_exe_path(f'"{fake_launcher}" source=2') == fake_launcher.resolve()
 
     fake_lnk = tmp_path / "蓝色星原：旅谣.lnk"
     fake_lnk.write_bytes(b"LNK_HDR\x00" + str(fake_launcher).encode("utf-16le") + b"\x00\x00")
-    assert lg.resolve_game_exe_path(fake_lnk) == fake_game.resolve()
+    assert lg.resolve_game_exe_path(fake_lnk) == fake_launcher.resolve()
+
+    standalone_dir = tmp_path / "StandaloneGame"
+    standalone_dir.mkdir()
+    standalone_exe = standalone_dir / "AzurPromilia.exe"
+    standalone_exe.write_bytes(b"MZ_STANDALONE")
+    assert lg.resolve_game_exe_path(standalone_exe) == standalone_exe.resolve()
 
     # 2. 验证从 Unity Player.log 自动反推游戏客户端路径（适配免安装/移动目录场景）
     mock_home = tmp_path / "mock_home"
@@ -1050,8 +1056,32 @@ def test_game_path_detection_resolution_and_launch_to_overworld(tmp_path: Path, 
         dump_blackbox=lambda *_a, **_k: None,
     )
     lg.LaunchGameTask(stub_ctx).execute()
-    assert launched_paths == [fake_game.resolve()]
+    assert launched_paths == [fake_launcher.resolve()]
     assert clicks == ["click_title_enter_game", "dismiss_daily_login_popup"]
+
+    # 4b. 验证启动器窗口识别到「开始游戏」按钮时的坐标点击推进（零 AttributeError）
+    launcher_geom = ClientGeometry(hwnd=202, title="蓝色星原：旅谣", left=100, top=80, width=1280, height=772, is_foreground=True)
+    launcher_img = np.full((772, 1280, 3), 60, dtype=np.uint8)
+    glided_pts: list[tuple[int, int]] = []
+    mouse_flags_sent: list[tuple[int, int, int]] = []
+    monkeypatch.setattr(lg.WindowCapture, "_grab_print_window", staticmethod(lambda _g: launcher_img))
+    monkeypatch.setattr(lg.WindowCapture, "get_geometry", staticmethod(lambda *_a, **_k: launcher_geom))
+
+    launcher_ctx = SimpleNamespace(
+        config={"game_exe_path": str(fake_launcher), "hotkeys": {"pause_or_back": "esc"}},
+        capture=SimpleNamespace(_grab_desktop=lambda _g: (launcher_img, "mss")),
+        matcher=SimpleNamespace(
+            ocr_box=lambda _f, _b=None: [OcrDetection("开始游戏", "开始游戏", 0.98, Box(0.75, 0.82, 0.90, 0.90))]
+        ),
+        input=SimpleNamespace(
+            dry_run=False,
+            _fast_human_glide=lambda sx, sy: glided_pts.append((sx, sy)),
+            _send_mouse_flags=lambda fl, sx=0, sy=0: mouse_flags_sent.append((fl, sx, sy)),
+        ),
+        sleep=lambda _s: None,
+    )
+    lg.LaunchGameTask(launcher_ctx)._try_advance_launcher_window(launcher_geom)
+    assert len(glided_pts) == 1 and len(mouse_flags_sent) == 2
 
     # 5. 验证设置页「游戏启动设置」UI 控件读写、路径归一与提示状态联动
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -1059,10 +1089,10 @@ def test_game_path_detection_resolution_and_launch_to_overworld(tmp_path: Path, 
     rt = AssistantRuntime(ROOT_V2, user_dir=tmp_path / "launch_ui_user")
     win = AzurMainWindow(rt)
     assert win.chk_auto_launch.isChecked() is True
-    win.edt_game_path.setText(str(fake_launcher))
+    win.edt_game_path.setText(str(fake_game))
     win._on_game_path_edited()
-    assert Path(rt.config["game_exe_path"]) == fake_game.resolve()
-    assert Path(win.edt_game_path.text()) == fake_game.resolve()
+    assert Path(rt.config["game_exe_path"]) == fake_launcher.resolve()
+    assert Path(win.edt_game_path.text()) == fake_launcher.resolve()
     assert "客户端路径已就绪" in win.lbl_game_path_hint.text()
     win.chk_auto_launch.setChecked(False)
     assert rt.config["auto_launch_game"] is False

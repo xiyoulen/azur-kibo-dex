@@ -150,11 +150,53 @@ def _read_azur_registry_game_exe() -> Optional[Path]:
     return None
 
 
+def _version_tuple_from_dir(path: Path) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", path.parent.name)]
+    return tuple(nums) if nums else (0,)
+
+
+def _find_companion_launcher(path: Path) -> Optional[Path]:
+    """
+    在给定路径（`AzurPromilia.exe`、`AzurPromilia_Game`、安装根目录或 `<ver>\\launcher.exe`）附近定位官方启动器 `launcher.exe`。
+    《蓝色星原：旅谣》客户端直接启动会因缺少启动器会话 (`LaunchOptionStart`) 在 4 秒后自动退出，因此存在官方启动器时必须优先通过 `launcher.exe` 启动。
+    """
+    if path.is_file() and path.name.lower() == LAUNCHER_EXE_NAME.lower():
+        return path.resolve()
+
+    roots: list[Path] = []
+    cur = path if path.is_dir() else path.parent
+    for _ in range(3):
+        if cur and cur not in roots:
+            roots.append(cur)
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+
+    candidates: list[Path] = []
+    for base in roots:
+        if not base.is_dir():
+            continue
+        direct = base / LAUNCHER_EXE_NAME
+        if direct.is_file():
+            candidates.append(direct.resolve())
+        try:
+            for sub_launcher in base.glob(f"*/{LAUNCHER_EXE_NAME}"):
+                if sub_launcher.is_file():
+                    candidates.append(sub_launcher.resolve())
+        except Exception:
+            pass
+
+    if not candidates:
+        return None
+    candidates.sort(key=_version_tuple_from_dir, reverse=True)
+    return candidates[0]
+
+
 def resolve_game_exe_path(raw_path: str | Path | None) -> Optional[Path]:
     """
-    将用户配置或外部探测到的路径归一化为有效可执行文件路径：
-    - 支持直接传入 `AzurPromilia.exe`；
-    - 支持传入 `.lnk` 快捷方式、`launcher.exe`、安装根目录或 `AzurPromilia_Game` 子目录，优先解析为 `AzurPromilia.exe`。
+    将用户配置或外部探测到的路径归一化为有效启动入口路径：
+    - 若安装目录内存在官方启动器 `<version>\\launcher.exe`，优先归一为 `launcher.exe`（满足游戏 SDK 启动会话校验）；
+    - 若不存在启动器（如独立测试包），回退到 `AzurPromilia.exe`。
     """
     if not raw_path:
         return None
@@ -171,9 +213,11 @@ def resolve_game_exe_path(raw_path: str | Path | None) -> Optional[Path]:
             p = target
 
     if p.is_file():
+        companion_launcher = _find_companion_launcher(p)
+        if companion_launcher is not None:
+            return companion_launcher
         if p.name.lower() == GAME_EXE_NAME.lower():
             return p.resolve()
-        # 若选中的是 launcher.exe / uninstall.exe，优先在同级或父级寻找 AzurPromilia_Game\AzurPromilia.exe
         for base in (p.parent, p.parent.parent):
             direct = base / GAME_EXE_NAME
             if direct.is_file():
@@ -181,16 +225,14 @@ def resolve_game_exe_path(raw_path: str | Path | None) -> Optional[Path]:
             nested = base / "AzurPromilia_Game" / GAME_EXE_NAME
             if nested.is_file():
                 return nested.resolve()
-        if p.name.lower() == LAUNCHER_EXE_NAME.lower():
-            reg_exe = _read_azur_registry_game_exe()
-            if reg_exe is not None:
-                return reg_exe
-            return p.resolve()
         if p.suffix.lower() == ".exe" and "uninstall" not in p.name.lower():
             return p.resolve()
         return None
 
     if p.is_dir():
+        companion_launcher = _find_companion_launcher(p)
+        if companion_launcher is not None:
+            return companion_launcher
         for rel in (
             Path(GAME_EXE_NAME),
             Path("AzurPromilia_Game") / GAME_EXE_NAME,
@@ -198,12 +240,6 @@ def resolve_game_exe_path(raw_path: str | Path | None) -> Optional[Path]:
             cand = p / rel
             if cand.is_file():
                 return cand.resolve()
-        for launcher_cand in sorted(p.glob("*/launcher.exe"), reverse=True):
-            if launcher_cand.is_file():
-                return launcher_cand.resolve()
-        top_launcher = p / LAUNCHER_EXE_NAME
-        if top_launcher.is_file():
-            return top_launcher.resolve()
 
     return None
 
@@ -327,7 +363,7 @@ def _detect_from_shortcuts_and_drives() -> Optional[Path]:
 
 
 def detect_game_exe_path() -> Optional[Path]:
-    """按优先级自动探测本机《蓝色星原：旅谣》客户端可执行文件路径。"""
+    """按优先级自动探测本机《蓝色星原：旅谣》启动入口路径（存在官方 `launcher.exe` 时自动归一为启动器）。"""
     for detector in (
         _read_azur_registry_game_exe,
         _detect_from_unity_player_log,
@@ -337,12 +373,13 @@ def detect_game_exe_path() -> Optional[Path]:
     ):
         found = detector()
         if found is not None and found.is_file():
-            return found
+            resolved = resolve_game_exe_path(found)
+            return resolved if (resolved is not None and resolved.is_file()) else found
     return None
 
 
 def start_game_executable(exe_path: Path) -> None:
-    """在客户端所在目录下拉起游戏进程（优先走系统 ShellExecuteW，兼容 UAC 清单与工作目录要求）。"""
+    """在客户端所在目录下拉起启动器或游戏进程（优先走系统 ShellExecuteW，兼容 UAC 提权清单与托盘单实例唤醒）。"""
     if not exe_path.is_file():
         raise FileNotFoundError(f"游戏客户端文件不存在：{exe_path}")
     args = "source=2" if exe_path.name.lower() == LAUNCHER_EXE_NAME.lower() else None
@@ -354,6 +391,16 @@ def start_game_executable(exe_path: Path) -> None:
         str(exe_path.parent),
         win32con.SW_SHOWNORMAL,
     )
+    if int(ret) == 5:
+        # 非管理员态拉起带 requireAdministrator 清单的 launcher.exe 时自动请求 runas 提权
+        ret = ctypes.windll.shell32.ShellExecuteW(
+            None,
+            "runas",
+            str(exe_path),
+            args,
+            str(exe_path.parent),
+            win32con.SW_SHOWNORMAL,
+        )
     if int(ret) <= 32:
         cmd = [str(exe_path)] + (["source=2"] if args else [])
         creationflags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -361,22 +408,41 @@ def start_game_executable(exe_path: Path) -> None:
 
 
 def find_launcher_window() -> Optional[ClientGeometry]:
-    """检测官方 Electron 启动器窗口（仅当用户路径指向 `launcher.exe` 或客户端触发启动器时辅助点击「开始游戏」）。"""
+    """检测官方 Electron 启动器窗口（支持按窗口标题或 `launcher.exe` 进程归属识别，并自动恢复最小化启动器窗口）。"""
+    import psutil
+
     user32 = ctypes.windll.user32
     found: list[ClientGeometry] = []
-    valid_titles = {"蓝色星原：旅谣", "蓝色星原", "azurpromilia", "azur promilia"}
+    title_keywords = ("蓝色星原", "azurpromilia", "azur promilia")
+    launcher_pids: set[int] = set()
+    try:
+        for proc in psutil.process_iter(["pid", "name"]):
+            pname = (proc.info.get("name") or "").lower()
+            if pname in ("launcher.exe", "fdlauncher.exe"):
+                launcher_pids.add(int(proc.info["pid"]))
+    except Exception:
+        pass
 
     def _cb(hwnd: int, _: int) -> bool:
         try:
-            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            if not user32.IsWindowVisible(hwnd):
                 return True
             cls_name = WindowCapture._get_window_class_name(hwnd)
             if cls_name == "UnityWndClass" or not cls_name.startswith("Chrome_WidgetWin"):
                 return True
+            pid = ctypes.wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
             title = WindowCapture._safe_get_window_title(hwnd).strip()
-            if title.lower() not in valid_titles:
+            t_low = title.lower()
+            is_launcher_proc = int(pid.value) in launcher_pids
+            has_azur_title = any(k in t_low for k in title_keywords) and not any(
+                b in t_low for b in ("edge", "chrome", "bilibili", "github", "wiki")
+            )
+            if not (is_launcher_proc or has_azur_title):
                 return True
-            geom = WindowCapture.get_geometry(hwnd, title)
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, win32con.SW_RESTORE)
+            geom = WindowCapture.get_geometry(hwnd, title or "蓝色星原启动器")
             if geom is not None and geom.width >= 600 and geom.height >= 400:
                 found.append(geom)
         except Exception:
@@ -463,29 +529,42 @@ class LaunchGameTask(NodeTask):
         return exe
 
     def _try_advance_launcher_window(self, geom: ClientGeometry) -> None:
-        raw = WindowCapture._grab_print_window(geom)
+        from engine.input import MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP
+
+        try:
+            ctypes.windll.user32.BringWindowToTop(geom.hwnd)
+            ctypes.windll.user32.SetForegroundWindow(geom.hwnd)
+        except Exception:
+            pass
+        self.ctx.sleep(0.25)
+        refreshed = WindowCapture.get_geometry(geom.hwnd, geom.title) or geom
+        raw = WindowCapture._grab_print_window(refreshed)
         if raw is None:
-            raw, _ = self.ctx.capture._grab_desktop(geom)
+            raw, _ = self.ctx.capture._grab_desktop(refreshed)
         if raw is None or raw.size == 0:
             return
-        pkt = FramePacket(native=raw, client_left=geom.left, client_top=geom.top)
-        dets = self.ctx.matcher.ocr_box(pkt, Box(0.45, 0.55, 0.98, 0.96, name="launcher_action_area"))
+        pkt = FramePacket(native=raw, client_left=refreshed.left, client_top=refreshed.top)
+        dets = self.ctx.matcher.ocr_box(pkt, Box(0.35, 0.50, 0.99, 0.98, name="launcher_action_area"))
+        texts = [d.normalized_text.replace(" ", "") for d in dets if d.score >= 0.56]
+        if any(any(w in t for w in ("正在启动", "启动中", "校验中", "检查中", "游戏运行中")) for t in texts):
+            return
         for d in dets:
-            if d.score < 0.58:
+            if d.score < 0.56:
                 continue
             clean = d.normalized_text.replace(" ", "")
-            if any(k in clean for k in ("更新游戏", "下载游戏", "继续下载", "游戏修复")):
+            if any(k in clean for k in ("更新游戏", "下载游戏", "继续下载", "游戏修复", "版本更新")):
                 raise GameStuckError(f"检测到启动器按钮为「{clean}」，请先完成客户端更新后再启动助手任务。")
             if any(k in clean for k in ("开始游戏", "启动游戏", "进入游戏")):
-                try:
-                    ctypes.windll.user32.SetForegroundWindow(geom.hwnd)
-                except Exception:
-                    pass
-                sx, sy = pkt.to_screen_coords(d.box, jitter=False)
-                self.ctx.input._move_cursor_smooth(sx, sy)
-                self.ctx.input._mouse_left_click_at_current()
+                cx, cy = d.box.sample_click_pixels(pkt.native_width, pkt.native_height, jitter=False)
+                sx, sy = refreshed.left + cx, refreshed.top + cy
+                if not getattr(self.ctx.input, "dry_run", False):
+                    self.ctx.input._fast_human_glide(sx, sy)
+                    self.ctx.sleep(0.03)
+                    self.ctx.input._send_mouse_flags(MOUSEEVENTF_LEFTDOWN, sx, sy)
+                    self.ctx.sleep(0.05)
+                    self.ctx.input._send_mouse_flags(MOUSEEVENTF_LEFTUP, sx, sy)
                 logger.info("已在官方启动器窗口点击「%s」(%d, %d)。", clean, sx, sy)
-                ui_log("已在游戏启动器点击「开始游戏」，等待游戏窗口启动...")
+                ui_log("已在官方启动器点击「开始游戏」，等待校验并启动游戏窗口...")
                 return
 
     @operation_node("ensure_process_started", timeout_sec=110.0, max_retries=1, is_start=True)
@@ -533,6 +612,7 @@ class LaunchGameTask(NodeTask):
         enter_click_cd = Timer(2.5, count=1)
         overworld_streak = 0
         homeland_ping_streak = 0
+        missing_window_streak = 0
         clicked_title_enter = False
         logged_title_click = False
 
@@ -540,8 +620,14 @@ class LaunchGameTask(NodeTask):
             self.ctx.check_stop()
             geom = self.ctx.capture.find_window(include_minimized=True)
             if geom is None:
+                missing_window_streak += 1
+                if missing_window_streak >= 12:
+                    return NodeOutcome.fail(
+                        "游戏窗口在启动后意外退出（《蓝色星原：旅谣》必须经由官方启动器 launcher.exe 启动），请在设置页确认路径指向官方启动器或游戏根目录。"
+                    )
                 self.ctx.sleep(1.0)
                 continue
+            missing_window_streak = 0
             if geom.is_minimized:
                 self.ctx.capture.ensure_foreground(settle_sec=0.45)
 
