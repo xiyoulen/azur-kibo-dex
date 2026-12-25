@@ -179,6 +179,63 @@ def is_kibo_skill_q_ready(frame: FramePacket) -> tuple[bool, float]:
     return bright_ratio >= 0.145, bright_ratio
 
 
+OVERWORLD_ACTION_HINT_BOX = Box.from_1080p(1650, 615, 1912, 855, name="overworld_action_hints")
+FLYING_MOUNT_HUD_BOX = Box.from_1080p(1650, 615, 1912, 760, name="flying_mount_hud")
+FLIGHT_BLOCK_TOAST_BOX = Box.from_1080p(720, 95, 1200, 190, name="top_flight_toast")
+
+
+def is_flying_mount_hud(frame: FramePacket, matcher: VisionMatcher) -> bool:
+    """检测大世界右侧飞行坐骑操作栏（同时出现「降低高度」与「退出骑乘」等飞行专属提示）。"""
+    if not hasattr(matcher, "ocr_box"):
+        return False
+    roi_luma = frame.luma_1080[615:760, 1650:1912]
+    if roi_luma.size == 0 or float(roi_luma.std()) < 3.0 or float((roi_luma >= 195).mean()) < 0.002:
+        return False
+    dets = matcher.ocr_box(frame, FLYING_MOUNT_HUD_BOX)
+    txt = "".join(d.normalized_text.replace(" ", "") for d in dets if d.score >= 0.58)
+    if "降低高度" in txt:
+        return True
+    return "退出骑乘" in txt and any(k in txt for k in ("降低", "高度", "上升"))
+
+
+def is_team_blocked_by_flight(frame: FramePacket, matcher: VisionMatcher) -> bool:
+    """检测屏幕上方「飞行中无法打开编队 / 飞行状态下无法改变编队」等禁入浮动提示。"""
+    if hasattr(matcher, "ocr_box"):
+        dets = matcher.ocr_box(frame, FLIGHT_BLOCK_TOAST_BOX)
+        txt = "".join(d.normalized_text.replace(" ", "") for d in dets if d.score >= 0.55)
+    elif hasattr(matcher, "ocr_line"):
+        _, raw_t, conf = matcher.ocr_line(frame, Box.from_1080p(800, 115, 1120, 165))
+        txt = raw_t.replace(" ", "") if conf >= 0.55 else ""
+    else:
+        return False
+    return bool(
+        any(w in txt for w in ("飞行", "空中", "骑乘"))
+        and any(b in txt for b in ("无法", "不能", "不可"))
+    )
+
+
+def is_overworld_hud_fallback(frame: FramePacket, matcher: VisionMatcher) -> bool:
+    """
+    大世界 HUD 兜底识别：当右上角「L 编队」徽章因飞行骑乘状态、玩家自定义编队键或强发光背景未命中模板时，
+    通过右侧大世界专属快捷操作提示栏（骑乘 / 星结奇波 / 动作表情 / 唤回奇波 / 退出骑乘 / 降低高度）识别大世界。
+    """
+    if not hasattr(matcher, "ocr_box") or is_loading_transition_1080(frame):
+        return False
+    roi_luma = frame.luma_1080[615:855, 1650:1912]
+    if roi_luma.size == 0 or float(roi_luma.std()) < 3.0 or float((roi_luma >= 195).mean()) < 0.002:
+        return False
+    dets = matcher.ocr_box(frame, OVERWORLD_ACTION_HINT_BOX)
+    hud_text = "".join(d.normalized_text.replace(" ", "") for d in dets if d.score >= 0.62)
+    if not hud_text:
+        return False
+    hits = sum(
+        1
+        for kw in ("骑乘", "星结奇波", "动作表情", "唤回奇波", "退出骑乘", "降低高度")
+        if kw in hud_text
+    )
+    return hits >= 2 or "降低高度" in hud_text
+
+
 def detect_page_chevron_1080(patch: np.ndarray, *, left: bool) -> bool:
     """1080p 下检测奇波小屋左右翻页白色尖括号 `<` / `>`（抗雪地亮白背景误判）。"""
     if not isinstance(patch, np.ndarray) or patch.size == 0:
@@ -425,7 +482,12 @@ def build_azur_navigator(*, hotkeys: Optional[dict] = None) -> PageNavigator:
             ),
         )
     )
-    p_overworld = nav.register_page(Page("OVERWORLD", lambda f, m: m.match_anchor(f, ANCHOR_OVERWORLD_L_BADGE).matched))
+    p_overworld = nav.register_page(
+        Page(
+            "OVERWORLD",
+            lambda f, m: m.match_anchor(f, ANCHOR_OVERWORLD_L_BADGE).matched or is_overworld_hud_fallback(f, m),
+        )
+    )
 
     # ==================== 注册全局异步弹窗拦截器 ====================
 

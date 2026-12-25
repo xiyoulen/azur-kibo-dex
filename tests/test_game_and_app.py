@@ -1430,6 +1430,114 @@ def test_stage_prep_missing_character_and_v1_cache_compat(tmp_path: Path, monkey
     assert "open_stage_char_2" in clicks3 and "open_stage_char_3" in clicks3
 
 
+def test_flying_mount_overworld_fallback_and_cross_menu_team_dismount() -> None:
+    from types import SimpleNamespace
+    from engine.matcher import OcrDetection
+    from engine.timer import ClickCircuitBreaker
+    from game.pages import (
+        FLIGHT_BLOCK_TOAST_BOX,
+        FLYING_MOUNT_HUD_BOX,
+        OVERWORLD_ACTION_HINT_BOX,
+        is_flying_mount_hud,
+        is_overworld_hud_fallback,
+        is_team_blocked_by_flight,
+    )
+    from tasks.team_helper import open_team_overview_safely
+
+    # 构造右侧带高亮白色按键提示像素区的 1080p 彩色大世界飞行帧（无右上角 L 编队徽章）
+    rng = np.random.default_rng(77)
+    fly_canvas = rng.integers(45, 175, size=(1080, 1920, 3), dtype=np.uint8)
+    fly_canvas[640:710, 1710:1820] = (245, 245, 245)
+    fly_frame = FramePacket(native=fly_canvas)
+
+    class _StubFlightMatcher:
+        def __init__(self) -> None:
+            self.flying = True
+            self.toast = ""
+
+        def match_anchor(self, _f, _a):
+            return SimpleNamespace(matched=False, score=0.0)
+
+        def ocr_box(self, _f, box: Box):
+            if box == FLYING_MOUNT_HUD_BOX or box == OVERWORLD_ACTION_HINT_BOX:
+                if self.flying:
+                    return [
+                        OcrDetection("降低高度", "降低高度", 0.96, Box(0.88, 0.60, 0.94, 0.63)),
+                        OcrDetection("退出骑乘", "退出骑乘", 0.96, Box(0.88, 0.64, 0.94, 0.67)),
+                    ]
+                return [
+                    OcrDetection("骑乘", "骑乘", 0.95, Box(0.88, 0.60, 0.94, 0.63)),
+                    OcrDetection("星结奇波", "星结奇波", 0.95, Box(0.88, 0.64, 0.94, 0.67)),
+                ]
+            if box == FLIGHT_BLOCK_TOAST_BOX and self.toast:
+                return [OcrDetection(self.toast, self.toast, 0.94, Box(0.45, 0.11, 0.55, 0.14))]
+            return []
+
+    m = _StubFlightMatcher()
+    assert is_flying_mount_hud(fly_frame, m) is True
+    assert is_overworld_hud_fallback(fly_frame, m) is True
+    m.toast = "飞行状态下无法打开编队"
+    assert is_team_blocked_by_flight(fly_frame, m) is True
+    m.toast = ""
+
+    # 精确复现 12:57:29 事故场景：玩家后台骑着飞行坐骑停在 RIDU_HUB 界面点击「扫描奇波小屋」
+    # 必须先从 RIDU_HUB 退回 OVERWORLD -> 识别出飞行 HUD -> 按 T 降落落地 -> 按 L 成功打开 TEAM_OVERVIEW（绝不卡死在 ESC_MENU 狂点编队）
+    state = {"page": "RIDU_HUB"}
+    actions: list[str] = []
+    nav = build_azur_navigator()
+
+    def _detect_page(_f, _m):
+        return state["page"]
+
+    def _on_click(tgt, **kw):
+        name = kw.get("name") or getattr(tgt, "name", "")
+        actions.append(f"click:{name}")
+        if state["page"] == "RIDU_HUB":
+            state["page"] = "COMMISSION_PAGE"
+        return (100, 100)
+
+    def _on_key(key: str, **kw):
+        name = kw.get("name", key)
+        actions.append(f"key:{key}:{name}")
+        if key == "esc" and state["page"] == "COMMISSION_PAGE":
+            state["page"] = "OVERWORLD"
+        elif key == "t" and state["page"] == "OVERWORLD":
+            # 模拟高空第一次按 T 仍在下落，第二次（或落地后）清除飞行态
+            m.flying = False
+        elif key == "l" and state["page"] == "OVERWORLD":
+            if m.flying:
+                m.toast = "飞行中无法打开编队"
+            else:
+                m.toast = ""
+                state["page"] = "TEAM_OVERVIEW"
+
+    ctx_stub = SimpleNamespace(
+        config={"hotkeys": {"open_team": "l", "dismount": "t", "pause_or_back": "esc"}},
+        matcher=m,
+        navigator=SimpleNamespace(
+            detect_page_name=_detect_page,
+            handle_popups=lambda *_a, **_k: False,
+            shortest_path=nav.shortest_path,
+        ),
+        breaker=ClickCircuitBreaker(),
+        check_stop=lambda: None,
+        grab=lambda: fly_frame,
+        click=_on_click,
+        press_key=_on_key,
+        sleep=lambda _s: None,
+        emit_status=lambda *_a, **_k: None,
+        goto=lambda target, **_k: fly_frame,
+    )
+
+    open_team_overview_safely(ctx_stub)
+    assert state["page"] == "TEAM_OVERVIEW"
+    assert m.flying is False
+    assert any(a.startswith("key:t:dismount_flight") for a in actions)
+    assert any(a.startswith("key:l:open_team") for a in actions)
+    assert not any("click_esc_team_btn" in a for a in actions)
+
+
+
 
 
 

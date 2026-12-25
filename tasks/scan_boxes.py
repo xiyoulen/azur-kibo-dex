@@ -21,8 +21,8 @@ from game.kibo_matcher import CoarseToFineKiboMatcher
 from game.pages import is_loading_transition_1080, return_to_world_or_homeland
 from game.store import ProgressStore
 from tasks.team_helper import (
-    ensure_overworld_dismounted_if_flying,
     jump_kibo_box_to_page,
+    open_team_overview_safely,
     select_quick_team_kibo_slot,
     step_kibo_box_page,
 )
@@ -68,16 +68,9 @@ class WarehouseScanTask(NodeTask):
         ui_log(f"正在打开快捷编队扫描奇波小屋{range_hint}...")
         frame = self.ctx.grab()
         cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
-        if cur not in ("TEAM_QUICK", "TEAM_OVERVIEW"):
-            if cur == "OVERWORLD":
-                hk_team = str(self.ctx.config.get("hotkeys", {}).get("open_team", "l"))
-                self.ctx.press_key(hk_team, name="open_team_for_box_scan", post_delay=0.55)
-                ensure_overworld_dismounted_if_flying(self.ctx, self.ctx.grab())
-            elif cur == "UNKNOWN" and not is_loading_transition_1080(frame):
-                # 兼容家园场景或自定义编队键：按一次 Esc 唤出主菜单，再由 PageNavigator 点击主菜单右上角「编队」直达
-                hk_esc = str(self.ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
-                self.ctx.press_key(hk_esc, name="open_esc_for_box_scan", post_delay=0.75)
-        self.ctx.goto("TEAM_QUICK", timeout_sec=25.0)
+        if cur != "TEAM_QUICK":
+            open_team_overview_safely(self.ctx)
+            self.ctx.goto("TEAM_QUICK", timeout_sec=15.0)
         select_quick_team_kibo_slot(self.ctx, 0, enable_names=True)
         return NodeOutcome.next("flip_and_recognize")
 

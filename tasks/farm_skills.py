@@ -47,12 +47,15 @@ from game.pages import (
     build_commission_tab_switch,
     build_stage_prep_names_switch,
     is_dungeon_combat_active_fast,
+    is_flying_mount_hud,
     is_kibo_skill_q_ready,
     is_stage_prep_drawer_open,
+    is_team_blocked_by_flight,
     read_commission_tab_state,
     read_stage_prep_box_number,
     return_to_world_or_homeland,
 )
+from tasks.team_helper import ensure_overworld_dismounted_if_flying
 from game.store import FarmCandidate, ProgressStore
 from tasks.scan_boxes import WarehouseScanTask
 from tasks.scan_dex import DexScanTask
@@ -122,6 +125,8 @@ class DungeonCombatHelper:
             cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
 
         if cur not in ("STAGE_CARDS", "RIDU_HUB", "COMMISSION_PAGE"):
+            if cur == "OVERWORLD" or is_flying_mount_hud(frame, self.ctx.matcher):
+                frame = ensure_overworld_dismounted_if_flying(self.ctx, frame)
             frame = self.ctx.goto("COMMISSION_PAGE", timeout_sec=24.0)
             cur = "COMMISSION_PAGE"
 
@@ -189,6 +194,14 @@ class DungeonCombatHelper:
             if page_name == "STAGE_PREP" and click_cd.reached():
                 self.ctx.click(BTN_STAGE_PREP_CHALLENGE, name="start_stage_challenge", frame=frame, post_delay=0.60)
                 click_cd.reset()
+                chk_flight = self.ctx.grab()
+                if is_team_blocked_by_flight(chk_flight, self.ctx.matcher):
+                    ui_log("检测到后台飞行状态阻止开启挑战，正在退回大世界降落后重新进入...")
+                    w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=25.0)
+                    ensure_overworld_dismounted_if_flying(self.ctx, w_frame, force_press=True)
+                    self.ensure_at_suliu_stage1_prep()
+                    click_cd = Timer(2.2, count=3)
+                    continue
             if load_timer.reached():
                 raise GameStuckError("点击「开始挑战」后等待进入副本场景超时。")
             self.ctx.sleep(0.18)
@@ -868,6 +881,14 @@ class SkillFarmTask(NodeTask):
 
         self.ctx.click(pt, frame=frame, jitter=False, post_delay=0.42)
         frame = self.ctx.grab()
+        if not is_stage_prep_drawer_open(frame) and is_team_blocked_by_flight(frame, self.ctx.matcher):
+            ui_log("检测到后台飞行状态阻止更换奇波，正在退回大世界降落后重新进入...")
+            w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=25.0)
+            ensure_overworld_dismounted_if_flying(self.ctx, w_frame, force_press=True)
+            frame = self.combat.ensure_at_suliu_stage1_prep()
+            frame = self._ensure_stage_prep_characters_filled(frame)
+            self.ctx.click(pt, frame=frame, jitter=False, post_delay=0.45)
+            frame = self.ctx.grab()
 
         timer = Timer(8.0, count=6).start()
         cur_box: Optional[int] = read_stage_prep_box_number(frame, self.ctx.matcher) if is_stage_prep_drawer_open(frame) else None

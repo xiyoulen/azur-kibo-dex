@@ -13,6 +13,7 @@ from engine.box import Box, FramePacket, Point
 from engine.matcher import TemplateAnchor
 from engine.runner import TaskContext
 from engine.timer import GameStuckError, Timer
+from engine.ui_log import ui_log
 from game.kibo_matcher import (
     BOX_COL_X_1080,
     BOX_ROW_PILL_Y_1080,
@@ -22,6 +23,7 @@ from game.kibo_matcher import (
     QUICK_TEAM_PET_POINTS_1080,
 )
 from game.pages import (
+    ANCHOR_ESC_TEAM,
     ANCHOR_TEAM_LIST_ICON,
     ANCHOR_TEAM_QUICK_BTN,
     BTN_QUICK_TEAM_NEXT,
@@ -30,8 +32,11 @@ from game.pages import (
     build_quick_names_switch,
     has_next_kibo_box_1080,
     has_prev_kibo_box_1080,
+    is_flying_mount_hud,
     is_loading_transition_1080,
+    is_team_blocked_by_flight,
     read_kibo_box_number,
+    return_to_world_or_homeland,
 )
 
 logger = logging.getLogger("azur.team")
@@ -59,32 +64,129 @@ def read_team_preset_rows_1080(ctx: TaskContext, frame: FramePacket) -> dict[int
     return rows
 
 
-def ensure_overworld_dismounted_if_flying(ctx: TaskContext, frame: FramePacket) -> FramePacket:
-    """若处于高空飞行坐骑导致按 L 提示「飞行中无法打开编队」，自动按 T 下坐骑。"""
-    _, toast, conf = ctx.matcher.ocr_line(frame, Box.from_1080p(832, 120, 1088, 153))
-    if conf >= 0.62 and all(w in toast for w in ("飞行", "无法")):
-        hk_dismount = str(ctx.config.get("hotkeys", {}).get("dismount", "t"))
-        logger.info("检测到飞行坐骑状态阻止打开编队，自动按 %s 退出骑乘...", hk_dismount.upper())
-        ctx.press_key(hk_dismount, name="dismount_flight", post_delay=1.6)
-        return ctx.grab()
-    return frame
+def ensure_overworld_dismounted_if_flying(
+    ctx: TaskContext,
+    frame: Optional[FramePacket] = None,
+    *,
+    force_press: bool = False,
+) -> FramePacket:
+    """
+    若角色在大世界处于飞行骑乘状态（右侧显示「降低高度/退出骑乘」或顶部提示「飞行中无法打开编队」），
+    自动按下退出骑乘键并等待角色平稳落地（高空下落超时未响应会自动补按重试）。
+    """
+    cur_frame = frame if frame is not None else ctx.grab()
+    if not force_press and not (
+        is_flying_mount_hud(cur_frame, ctx.matcher) or is_team_blocked_by_flight(cur_frame, ctx.matcher)
+    ):
+        return cur_frame
+
+    hk_dismount = str(ctx.config.get("hotkeys", {}).get("dismount", "t"))
+    ctx.emit_status("退出骑乘", "飞行状态下无法调整编队，正在自动退出骑乘并等待落地...")
+    ui_log(f"检测到飞行骑乘状态，正在按 {hk_dismount.upper()} 退出骑乘并等待落地...")
+    logger.info("检测到飞行骑乘状态阻止编队/进本，自动按 %s 退出骑乘...", hk_dismount.upper())
+
+    ctx.press_key(hk_dismount, name="dismount_flight", hold=0.08, post_delay=0.45)
+    land_timer = Timer(8.0, count=8).start()
+    retry_cd = Timer(2.3, count=3).start()
+    clear_streak = 0
+
+    while True:
+        cur_frame = ctx.grab()
+        still_flying = is_flying_mount_hud(cur_frame, ctx.matcher)
+        still_blocked = is_team_blocked_by_flight(cur_frame, ctx.matcher)
+        page_now = ctx.navigator.detect_page_name(cur_frame, ctx.matcher)
+        if page_now in ("OVERWORLD", "UNKNOWN") and not still_flying and not still_blocked:
+            clear_streak += 1
+            if clear_streak >= 2:
+                return cur_frame
+        else:
+            clear_streak = 0
+
+        if land_timer.reached():
+            if still_flying:
+                raise GameStuckError(
+                    f"已尝试按 {hk_dismount.upper()} 退出飞行骑乘但角色仍未落地，请先手动降落（或检查设置中的「召唤坐骑」键位）后再试。"
+                )
+            return cur_frame
+
+        if still_flying and retry_cd.reached():
+            logger.info("角色仍在飞行高度中，补按 %s 重试退出骑乘...", hk_dismount.upper())
+            ctx.press_key(hk_dismount, name="dismount_flight_retry", hold=0.08, post_delay=0.45)
+            retry_cd.reset()
+            continue
+
+        ctx.sleep(0.18)
+
+
+def open_team_overview_safely(ctx: TaskContext) -> FramePacket:
+    """
+    从任意界面安全打开「编队总览」(`TEAM_OVERVIEW`)：
+    - 若当前在其他菜单（如日渡尘影、委托、Esc 主菜单、图鉴），先退回大世界/家园，避免后台角色处于飞行状态时在 Esc 菜单狂点「编队」无响应死循环；
+    - 在大世界自动检测飞行骑乘 HUD 与「飞行中无法打开编队」提示，先落地退出骑乘再打开编队；
+    - 兼容家园场景与未同步编队快捷键场景（落地确认无飞行阻拦后可通过 Esc 菜单点击「编队」进入）。
+    """
+    frame = ctx.grab()
+    cur = ctx.navigator.detect_page_name(frame, ctx.matcher)
+    if cur == "TEAM_OVERVIEW":
+        return frame
+    if cur in ("TEAM_QUICK", "TEAM_PRESET_LIST"):
+        return ctx.goto("TEAM_OVERVIEW", timeout_sec=10.0)
+
+    if cur != "OVERWORLD":
+        frame = return_to_world_or_homeland(ctx, timeout_sec=25.0)
+
+    hk_team = str(ctx.config.get("hotkeys", {}).get("open_team", "l"))
+    hk_esc = str(ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
+
+    for attempt in range(2):
+        frame = ensure_overworld_dismounted_if_flying(ctx, frame)
+        ctx.press_key(hk_team, name="open_team_hotkey", post_delay=0.45)
+        frame = ctx.grab()
+
+        if is_team_blocked_by_flight(frame, ctx.matcher) or is_flying_mount_hud(frame, ctx.matcher):
+            frame = ensure_overworld_dismounted_if_flying(ctx, frame, force_press=True)
+            ctx.press_key(hk_team, name="open_team_after_dismount", post_delay=0.55)
+            frame = ctx.grab()
+
+        wait_t = Timer(3.2, count=4).start()
+        while not wait_t.reached():
+            if ctx.navigator.detect_page_name(frame, ctx.matcher) == "TEAM_OVERVIEW":
+                return frame
+            if is_team_blocked_by_flight(frame, ctx.matcher) or is_flying_mount_hud(frame, ctx.matcher):
+                break
+            ctx.sleep(0.16)
+            frame = ctx.grab()
+
+        if ctx.navigator.detect_page_name(frame, ctx.matcher) == "TEAM_OVERVIEW":
+            return frame
+
+        if is_team_blocked_by_flight(frame, ctx.matcher) or is_flying_mount_hud(frame, ctx.matcher):
+            continue
+
+        # 兼容家园场景或自定义编队键：唤出 Esc 主菜单并点击右上角「编队」（最多尝试 2 次点击，若被飞行拦截则立刻退回大世界下坐骑）
+        if ctx.navigator.detect_page_name(frame, ctx.matcher) != "ESC_MENU":
+            ctx.press_key(hk_esc, name="open_esc_for_team", post_delay=0.75)
+            frame = ctx.grab()
+
+        if ctx.navigator.detect_page_name(frame, ctx.matcher) == "ESC_MENU":
+            for _ in range(2):
+                ctx.click(ANCHOR_ESC_TEAM, name="click_esc_team_btn", frame=frame, post_delay=0.80)
+                frame = ctx.grab()
+                if ctx.navigator.detect_page_name(frame, ctx.matcher) == "TEAM_OVERVIEW":
+                    return frame
+                if is_team_blocked_by_flight(frame, ctx.matcher):
+                    break
+            # 仍在 ESC_MENU 未能进入编队（通常为后台处于飞行/腾空状态），先关闭主菜单退回大世界按退出骑乘键
+            if ctx.navigator.detect_page_name(frame, ctx.matcher) == "ESC_MENU":
+                ctx.click(BTN_TOP_RIGHT_CLOSE, name="close_esc_for_dismount", frame=frame, jitter=False, post_delay=0.70)
+                frame = ensure_overworld_dismounted_if_flying(ctx, ctx.grab(), force_press= (attempt == 0))
+
+    return ctx.goto("TEAM_OVERVIEW", timeout_sec=10.0)
 
 
 def open_team_and_select_preset(ctx: TaskContext, preset_number: int) -> FramePacket:
     """从任意界面进入编队总览并切换到用户指定的预设小队（如第 10 小队）。"""
-    frame = ctx.grab()
-    cur = ctx.navigator.detect_page_name(frame, ctx.matcher)
-    if cur not in ("TEAM_OVERVIEW", "TEAM_PRESET_LIST", "TEAM_QUICK"):
-        if cur == "OVERWORLD":
-            hk_team = str(ctx.config.get("hotkeys", {}).get("open_team", "l"))
-            ctx.press_key(hk_team, name="open_team_hotkey", post_delay=0.50)
-            frame = ensure_overworld_dismounted_if_flying(ctx, ctx.grab())
-        elif cur == "UNKNOWN" and not is_loading_transition_1080(frame):
-            hk_esc = str(ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
-            ctx.press_key(hk_esc, name="open_esc_for_team", post_delay=0.75)
-
-    if ctx.navigator.detect_page_name(frame, ctx.matcher) != "TEAM_OVERVIEW":
-        frame = ctx.goto("TEAM_OVERVIEW", timeout_sec=18.0)
+    frame = open_team_overview_safely(ctx)
 
     target_name = TEAM_PRESET_NAMES.get(preset_number, f"第{preset_number}小队")
     hdr_items = ctx.matcher.ocr_box(frame, Box.from_1080p(1530, 15, 1759, 79, name="team_header_name"))
