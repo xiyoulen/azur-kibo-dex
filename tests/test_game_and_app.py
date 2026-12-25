@@ -176,7 +176,7 @@ def test_flask_server_api_and_hot_reload(tmp_path: Path) -> None:
     r_status = client.get("/api/status")
     assert r_status.status_code == 200
     data = r_status.get_json()
-    assert data["ok"] and data["version"] == "2.0.0"
+    assert data["ok"] and data["version"] == "2.0.1"
     assert data["stats"]["total"] >= 200
 
     r_cfg = client.post(
