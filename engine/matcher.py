@@ -102,10 +102,10 @@ class TemplateAnchor:
         return self.name or self.template_name
 
     def target_box(self, hit: Optional[MatchResult] = None) -> Box:
-        if self.click_box is not None:
-            return self.click_box
         if hit is not None and hit.matched:
             return hit.box
+        if self.click_box is not None:
+            return self.click_box
         return self.search_box
 
 

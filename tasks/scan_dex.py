@@ -119,11 +119,11 @@ class DexScanTask(NodeTask):
         self.scanned_nos: set[str] = set()
         super().__init__(ctx)
 
-    @operation_node("enter_first_unlocked_detail", timeout_sec=35.0, is_start=True)
+    @operation_node("enter_first_unlocked_detail", timeout_sec=60.0, is_start=True)
     def enter_first_unlocked_detail(self) -> NodeOutcome:
         self.ctx.emit_status("扫描星临图志", "正在打开星临图志首页...")
         ui_log("正在打开星临图志扫描已获取奇波...")
-        frame = self.ctx.goto("DEX_GRID", timeout_sec=22.0)
+        frame = self.ctx.goto("DEX_GRID", timeout_sec=45.0)
 
         # 确保拉回图鉴顶部第一行 (NO.1)，兼容上次从详情页退回导致的列表下移
         for _ in range(2):

@@ -49,6 +49,7 @@ from game.pages import (
     is_dungeon_combat_active_fast,
     is_flying_mount_hud,
     is_kibo_skill_q_ready,
+    is_loading_transition_1080,
     is_stage_prep_drawer_open,
     is_team_blocked_by_flight,
     read_commission_tab_state,
@@ -105,10 +106,18 @@ class DungeonCombatHelper:
         frame = self.ctx.grab()
         cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
 
+        # 若刚退本正处于慢速笔记本过场加载画面，先耐心等待加载落地，避免误触发退回委托页重进
+        if cur == "UNKNOWN" and is_loading_transition_1080(frame):
+            settle_timer = Timer(60.0, count=8).start()
+            while cur == "UNKNOWN" and is_loading_transition_1080(frame) and not settle_timer.reached():
+                self.ctx.sleep(0.22)
+                frame = self.ctx.grab()
+                cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
+
         if cur in ("DUNGEON_COMBAT", "DUNGEON_PRE_COMBAT", "DUNGEON_PAUSE", "DUNGEON_RESULTS", "DUNGEON_DEFEAT"):
             frame = self.ctx.goto(
                 "STAGE_PREP",
-                timeout_sec=30.0,
+                timeout_sec=75.0,
                 allow_popups={"dialog_confirm_start", "level_up_modal", "buff_banner"},
             )
             cur = "STAGE_PREP"
@@ -127,7 +136,7 @@ class DungeonCombatHelper:
         if cur not in ("STAGE_CARDS", "RIDU_HUB", "COMMISSION_PAGE"):
             if cur == "OVERWORLD" or is_flying_mount_hud(frame, self.ctx.matcher):
                 frame = ensure_overworld_dismounted_if_flying(self.ctx, frame)
-            frame = self.ctx.goto("COMMISSION_PAGE", timeout_sec=24.0)
+            frame = self.ctx.goto("COMMISSION_PAGE", timeout_sec=45.0)
             cur = "COMMISSION_PAGE"
 
         if cur == "COMMISSION_PAGE":
@@ -138,7 +147,7 @@ class DungeonCombatHelper:
             hdr_txt = "".join(d.normalized_text for d in hdr_dets).translate(str.maketrans("圆寰", "圜圜"))
             if DUNGEON_BRANCH[:2] not in hdr_txt:
                 # 首次从星协集会进入可能默认落在限时深渊（如汐变圜影），退回日渡尘影主页切塑流圜影
-                frame = self.ctx.goto("RIDU_HUB", timeout_sec=12.0)
+                frame = self.ctx.goto("RIDU_HUB", timeout_sec=20.0)
                 cur = "RIDU_HUB"
 
         if cur == "RIDU_HUB":
@@ -148,7 +157,7 @@ class DungeonCombatHelper:
         if cur == "STAGE_CARDS":
             frame = self._select_stage_one_card(frame)
 
-        return self.ctx.goto("STAGE_PREP", timeout_sec=12.0)
+        return self.ctx.goto("STAGE_PREP", timeout_sec=20.0)
 
     def start_challenge_from_stage_prep(self, batch: list[ActiveBatchSlot], *, select_preset_num: Optional[int] = None) -> None:
         """在 STAGE_PREP 点击开始挑战并等待进入副本场景（自动确认编队未满提示与增益横幅）。"""
@@ -176,7 +185,7 @@ class DungeonCombatHelper:
         )
 
         entry_pages = {"DUNGEON_PRE_COMBAT", "DUNGEON_COMBAT", "DUNGEON_RESULTS", "DUNGEON_DEFEAT"}
-        load_timer = Timer(38.0, count=12).start()
+        load_timer = Timer(75.0, count=12).start()
         click_cd = Timer(2.2, count=3)
 
         while True:
@@ -197,7 +206,7 @@ class DungeonCombatHelper:
                 chk_flight = self.ctx.grab()
                 if is_team_blocked_by_flight(chk_flight, self.ctx.matcher):
                     ui_log("检测到后台飞行状态阻止开启挑战，正在退回大世界降落后重新进入...")
-                    w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=25.0)
+                    w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=60.0)
                     ensure_overworld_dismounted_if_flying(self.ctx, w_frame, force_press=True)
                     self.ensure_at_suliu_stage1_prep()
                     click_cd = Timer(2.2, count=3)
@@ -210,13 +219,50 @@ class DungeonCombatHelper:
         self.ensure_at_suliu_stage1_prep()
         self.start_challenge_from_stage_prep(batch, select_preset_num=select_preset_num)
 
-    def _enter_ridu_from_commission(self, frame: FramePacket) -> tuple[str, FramePacket]:
-        # 零 OCR 先确保切到底部「星协集会」页签
-        build_commission_tab_switch().set("star_assembly", self.ctx, timeout_sec=6.0)
-        frame = self.ctx.grab()
+    def _find_ridu_card_entry_point(self, frame: FramePacket) -> Optional[Point]:
+        """全横向分段高清晰度搜索『日渡尘影』入口卡片（y=180..840 覆盖右上首排与居中/左移卡位，横向重叠 >= 380px 防切字）。"""
+        card_bands = (
+            Box.from_1080p(1060, 180, 1880, 840),
+            Box.from_1080p(520, 180, 1440, 840),
+            Box.from_1080p(60, 180, 920, 840),
+        )
+        for band in card_bands:
+            for det in self.ctx.matcher.ocr_box(frame, band):
+                norm = det.normalized_text.replace(" ", "")
+                if det.score >= 0.58 and ("渡尘影" in norm or "日渡" in norm):
+                    cx, cy = det.box.center.to_1080p()
+                    return Point.from_1080p(cx, min(830, cy + 55), name="ridu_card_entry")
+        return None
 
-        timer = Timer(16.0, count=10).start()
-        act_cd = Timer(2.4, count=3)
+    def _ensure_star_assembly_tab_selected(self, frame: FramePacket, *, force_ocr: bool = False) -> FramePacket:
+        """确保委托页底部切换至『星协集会』页签（快速亮度判别 + 底部页签栏动态 OCR 兜底，兼容页签数变化/偏移）。"""
+        tab_state = read_commission_tab_state(frame)
+        if not force_ocr and tab_state == "star_assembly":
+            return frame
+        if not force_ocr and tab_state == "regional":
+            self.ctx.click(Point.from_1080p(1100, 1040, name="tab_star_assembly"), frame=frame, post_delay=0.55)
+            frame = self.ctx.grab()
+            if read_commission_tab_state(frame) == "star_assembly":
+                return frame
+        if hasattr(self.ctx.matcher, "ocr_box"):
+            for det in self.ctx.matcher.ocr_box(frame, Box.from_1080p(240, 980, 1680, 1078, name="commission_tabs_bar")):
+                norm = det.normalized_text.replace(" ", "")
+                if det.score >= 0.55 and ("星协" in norm or "集会" in norm):
+                    self.ctx.click(det.box, name="tab_star_assembly_ocr", frame=frame, post_delay=0.60)
+                    return self.ctx.grab()
+        return frame
+
+    def _enter_ridu_from_commission(self, frame: FramePacket) -> tuple[str, FramePacket]:
+        # 优先尝试零 OCR 快速切到底部「星协集会」页签；若因页签数量/位置偏移返回 unknown，不直接报错，转入下方动态 OCR 定位
+        try:
+            build_commission_tab_switch().set("star_assembly", self.ctx, timeout_sec=3.5)
+            frame = self.ctx.grab()
+        except GameStuckError:
+            frame = self._ensure_star_assembly_tab_selected(self.ctx.grab(), force_ocr=True)
+
+        timer = Timer(24.0, count=12).start()
+        act_cd = Timer(2.2, count=3)
+        attempts = 0
         while True:
             page = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
             if page in ("RIDU_HUB", "STAGE_CARDS"):
@@ -225,26 +271,28 @@ class DungeonCombatHelper:
                 raise GameStuckError("委托页未能进入「日渡尘影」，请检查「星协集会」是否已解锁。")
 
             if page == "COMMISSION_PAGE" and act_cd.reached():
-                build_commission_tab_switch().set("star_assembly", self.ctx, timeout_sec=5.0)
-                frame = self.ctx.grab()
-                if read_commission_tab_state(frame) != "star_assembly":
-                    self.ctx.sleep(0.25)
-                    continue
-                click_pt = Point.from_1080p(1635, 622, name="ridu_card_entry")
-                for det in self.ctx.matcher.ocr_box(frame, Box.from_1080p(1420, 460, 1840, 620)):
-                    if det.score >= 0.68 and "渡尘影" in det.normalized_text.replace(" ", ""):
-                        cx, cy = det.box.center.to_1080p()
-                        click_pt = Point.from_1080p(cx, min(720, cy + 70), name="ridu_card_entry")
-                        break
-                self.ctx.click(click_pt, name="click_ridu_entry", frame=frame, jitter=False, post_delay=0.80)
+                attempts += 1
+                click_pt = self._find_ridu_card_entry_point(frame)
+                if click_pt is None:
+                    frame = self._ensure_star_assembly_tab_selected(frame, force_ocr=(attempts >= 2))
+                    click_pt = self._find_ridu_card_entry_point(frame)
+                # 仅在已明确切到「星协集会」页签时才允许回退点击默认右侧卡位，绝不在未解锁仍停留在「地区委托」时盲点
+                if click_pt is None and read_commission_tab_state(frame) == "star_assembly":
+                    click_pt = Point.from_1080p(1635, 622, name="ridu_card_entry_fallback")
+                if click_pt is not None:
+                    self.ctx.click(click_pt, name="click_ridu_entry", frame=frame, jitter=False, post_delay=0.80)
                 act_cd.reset()
 
             self.ctx.sleep(0.18)
             frame = self.ctx.grab()
 
     def _open_branch_from_ridu_hub(self, frame: FramePacket) -> FramePacket:
-        timer = Timer(14.0, count=8).start()
+        timer = Timer(18.0, count=8).start()
         click_cd = Timer(2.2, count=3)
+        search_bands = (
+            Box.from_1080p(120, 315, 880, 885),
+            Box.from_1080p(660, 315, 1420, 885),
+        )
         while True:
             frame = self.ctx.grab()
             if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_CARDS":
@@ -252,53 +300,83 @@ class DungeonCombatHelper:
             if timer.reached():
                 raise GameStuckError(f"在日渡尘影主页未能打开「{DUNGEON_BRANCH}」。")
             if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "RIDU_HUB" and click_cd.reached():
-                target_pt = Point.from_1080p(390, 585, name="ridu_branch_card")
-                for det in self.ctx.matcher.ocr_box(frame, Box.from_1080p(120, 320, 900, 860)):
-                    norm = "".join(det.normalized_text.split()).translate(str.maketrans("圆寰", "圜圜"))
-                    if det.score >= 0.60 and DUNGEON_BRANCH[:2] in norm:
-                        cx, cy = det.box.center.to_1080p()
-                        target_pt = Point.from_1080p(390, 585) if cx < 760 else Point.from_1080p(cx, max(320, cy - 120))
+                target_pt: Optional[Point] = None
+                for band in search_bands:
+                    for det in self.ctx.matcher.ocr_box(frame, band):
+                        norm = "".join(det.normalized_text.split()).translate(str.maketrans("圆寰", "圜圜"))
+                        if det.score >= 0.58 and DUNGEON_BRANCH[:2] in norm:
+                            cx, cy = det.box.center.to_1080p()
+                            target_pt = (
+                                Point.from_1080p(390, 585, name="ridu_branch_card")
+                                if cx < 620
+                                else Point.from_1080p(cx, max(320, min(640, cy - 80)), name="ridu_branch_card")
+                            )
+                            break
+                    if target_pt is not None:
                         break
+                if target_pt is None:
+                    target_pt = Point.from_1080p(390, 585, name="ridu_branch_card_fallback")
                 self.ctx.click(target_pt, name="click_ridu_branch", frame=frame, jitter=False, post_delay=0.85)
                 click_cd.reset()
             self.ctx.sleep(0.16)
 
     def _select_stage_one_card(self, frame: FramePacket) -> FramePacket:
-        """在塑流圜影关卡列表页通过 1:1 视觉模板精准点击第 I 关（彻底杜绝罗马数字 I vs II OCR 混淆）。"""
-        timer = Timer(15.0, count=8).start()
+        """在塑流圜影关卡列表页通过 1:1 视觉模板精准点击第 I 关（兼容仅解锁 1~2 关时的居中排布，彻底杜绝罗马数字 I vs II 混淆）。"""
+        timer = Timer(20.0, count=8).start()
+        click_cd = Timer(1.6, count=2)
         drag_cd = Timer(2.2, count=3)
         drags = 0
         while True:
             frame = self.ctx.grab()
             if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_PREP":
-                return frame
+                if _is_target_stage_prep_1(frame, self.ctx):
+                    return frame
+                # 兼容慢速电脑刚切入 STAGE_PREP 时左上关卡标题晚 1 帧滑入：短暂停留重抓复核一次，确认非第 I 关再点关闭退回
+                self.ctx.sleep(0.22)
+                frame = self.ctx.grab()
+                if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_PREP":
+                    if _is_target_stage_prep_1(frame, self.ctx):
+                        return frame
+                    self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="leave_wrong_stage_card", frame=frame, jitter=False, post_delay=0.80)
+                continue
 
-            # 1. 仅使用含右侧深色背景防粘连的左上角『I』模板（在 III..VII 屏上分数 <= 0.785 < 0.88，绝不会误点 III！）
+            # 1. 优先使用含右侧深色背景防粘连的左上角『I』模板与底部『塑流圜影 I』标签模板（全横向搜索）
             num_hit = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_NUMERAL)
             lbl_hit = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_LABEL)
             found_pt: Optional[Point] = None
             if num_hit.matched:
                 cx, cy = num_hit.box.center.to_1080p()
                 found_pt = Point.from_1080p(cx + 25, min(720, cy + 190), name="suliu_card_1")
-            elif drags >= 2 and lbl_hit.matched:
+            elif lbl_hit.matched and (drags >= 1 or num_hit.score >= 0.70):
                 cx, cy = lbl_hit.box.center.to_1080p()
                 found_pt = Point.from_1080p(cx, max(260, cy - 240), name="suliu_card_1")
 
-            if found_pt is not None:
+            if found_pt is not None and click_cd.reached():
                 self.ctx.click(found_pt, name="click_stage_1_card", frame=frame, jitter=False, post_delay=0.85)
-                chk = self.ctx.grab()
-                if self.ctx.navigator.detect_page_name(chk, self.ctx.matcher) == "STAGE_PREP":
-                    if _is_target_stage_prep_1(chk, self.ctx):
-                        return chk
-                    self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="leave_wrong_stage_card", frame=chk, jitter=False, post_delay=0.80)
-            elif drags < 3 and drag_cd.reached():
-                # 首次进入默认停在右侧高阶关卡 (III..VII)，向右拖拽滚轴露出左侧第 I 关
+                click_cd.reset()
+            elif found_pt is None and drags < 3 and drag_cd.reached():
+                # 首次进入若默认停在右侧高阶关卡 (III..VII)，向右拖拽滚轴露出左侧第 I 关
                 self.ctx.input.drag(Point.from_1080p(412, 510), Point.from_1080p(1462, 510), duration=0.34, post_delay=0.55)
                 drags += 1
                 drag_cd.reset()
-            elif drags >= 3:
-                # 已拉到最左端兜底：第 I 关固定位于最左卡槽 (380, 530)
-                self.ctx.click(Point.from_1080p(380, 530, name="suliu_leftmost_card1"), frame=frame, jitter=False, post_delay=0.85)
+            elif found_pt is None and drags >= 3 and click_cd.reached():
+                # 已拉到最左端兜底：优先取所有可见『塑流圜影』卡片中最左侧的一张（兼容仅解锁 1~2 关时的居中排布）
+                fallback_pt = Point.from_1080p(380, 530, name="suliu_leftmost_card1")
+                if hasattr(self.ctx.matcher, "ocr_box"):
+                    leftmost_cx: Optional[int] = None
+                    for band in (
+                        Box.from_1080p(160, 660, 1020, 945),
+                        Box.from_1080p(680, 660, 1760, 945),
+                    ):
+                        for det in self.ctx.matcher.ocr_box(frame, band):
+                            norm = "".join(det.normalized_text.split()).translate(str.maketrans("圆寰", "圜圜"))
+                            if det.score >= 0.58 and DUNGEON_BRANCH[:2] in norm:
+                                cx, cy = det.box.center.to_1080p()
+                                if leftmost_cx is None or cx < leftmost_cx:
+                                    leftmost_cx = cx
+                                    fallback_pt = Point.from_1080p(cx, max(320, cy - 240), name="suliu_leftmost_card1_ocr")
+                self.ctx.click(fallback_pt, frame=frame, jitter=False, post_delay=0.85)
+                click_cd.reset()
 
             if timer.reached():
                 raise GameStuckError(f"未能在关卡列表中打开「{DUNGEON_STAGE}」。")
@@ -458,7 +536,7 @@ class DungeonCombatHelper:
                 return
 
     def _wait_for_spawn(self) -> str:
-        timer = Timer(42.0, count=12).start()
+        timer = Timer(75.0, count=12).start()
         while not timer.reached():
             frame = self.ctx.grab()
             self.ctx.navigator.handle_popups(self.ctx, frame, allow_popups={"buff_banner", "level_up_modal"})
@@ -537,7 +615,7 @@ class DungeonCombatHelper:
         select_preset_num: Optional[int],
     ) -> bool:
         if page == "DUNGEON_RESULTS":
-            self.ctx.goto("STAGE_PREP", timeout_sec=28.0, allow_popups={"level_up_modal", "buff_banner"})
+            self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
             if need_more:
                 self.start_challenge_from_stage_prep(batch, select_preset_num=select_preset_num)
             return True
@@ -549,7 +627,7 @@ class DungeonCombatHelper:
             )
             self.ctx.click(btn, frame=frame, jitter=False, post_delay=0.80)
             if not need_more:
-                self.ctx.goto("STAGE_PREP", timeout_sec=28.0, allow_popups={"level_up_modal", "buff_banner"})
+                self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
             return True
         if page == "STAGE_PREP":
             if need_more:
@@ -565,7 +643,7 @@ class DungeonCombatHelper:
         select_preset_num: Optional[int] = None,
     ) -> None:
         hk_esc = str(self.ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
-        open_pause_timer = Timer(16.0, count=8).start()
+        open_pause_timer = Timer(25.0, count=8).start()
         esc_cd = Timer(1.25, count=1)
         pause_frame: Optional[FramePacket] = None
 
@@ -605,7 +683,7 @@ class DungeonCombatHelper:
             raise GameStuckError("尝试打开副本暂停菜单或等待副本结算页超时。")
 
         if need_more:
-            timer = Timer(25.0, count=10).start()
+            timer = Timer(60.0, count=10).start()
             cd = Timer(2.0, count=3)
             while not timer.reached():
                 cur_f = self.ctx.grab()
@@ -627,9 +705,10 @@ class DungeonCombatHelper:
                 self.ctx.sleep(0.15)
             raise GameStuckError("点击「重新挑战本间」后未能回到副本起点。")
         else:
-            # 本组全部刷满：点击左下圆形退出门图标（并兼容确认放弃挑战弹窗）退回 STAGE_PREP
+            # 本组全部刷满：点击左下圆形退出门图标（并兼容确认放弃挑战弹窗及慢速笔记本 30~60s 退本加载）退回 STAGE_PREP
             self.ctx.click(BTN_PAUSE_EXIT, name="pause_exit_stage", frame=pause_frame, jitter=False, post_delay=0.80)
-            timer = Timer(28.0, count=10).start()
+            timer = Timer(75.0, count=12).start()
+            exit_cd = Timer(2.2, count=3).start()
             while not timer.reached():
                 cur_f = self.ctx.grab()
                 self.ctx.navigator.handle_popups(
@@ -641,9 +720,13 @@ class DungeonCombatHelper:
                 if p in ("STAGE_PREP", "STAGE_CARDS", "RIDU_HUB", "OVERWORLD"):
                     return
                 if p == "DUNGEON_RESULTS":
-                    self.ctx.goto("STAGE_PREP", timeout_sec=25.0, allow_popups={"level_up_modal", "buff_banner"})
+                    self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
                     return
+                if p == "DUNGEON_PAUSE" and exit_cd.reached():
+                    self.ctx.click(BTN_PAUSE_EXIT, name="pause_exit_stage_retry", frame=cur_f, jitter=False, post_delay=0.80)
+                    exit_cd.reset()
                 self.ctx.sleep(0.20)
+            raise GameStuckError("退出副本返回关卡准备页加载超时。")
 
     def ensure_stage_prep_playable_characters(
         self, frame: FramePacket, *, fill_all_three: bool = False
@@ -822,7 +905,7 @@ class SkillFarmTask(NodeTask):
         self.has_more_pending = len(pending) > len(equipped)
         return NodeOutcome.next("run_stage_batch")
 
-    @operation_node("run_stage_batch", timeout_sec=900.0, max_retries=1)
+    @operation_node("run_stage_batch", timeout_sec=2400.0, max_retries=1)
     def run_stage_batch(self) -> NodeOutcome:
         names = "、".join(s.meta.name for s in self.current_batch)
         max_runs = max((s.remaining_runs for s in self.current_batch), default=0)
@@ -843,7 +926,7 @@ class SkillFarmTask(NodeTask):
         frame = self.ctx.grab()
         if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_PREP" and is_stage_prep_drawer_open(frame):
             self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="close_stage_drawer", frame=frame, jitter=False, post_delay=0.55)
-        return_to_world_or_homeland(self.ctx, timeout_sec=45.0)
+        return_to_world_or_homeland(self.ctx, timeout_sec=75.0)
 
     def _choose_start_page(self, pending: list[FarmCandidate]) -> int:
         known_pages = sorted({p for c in pending for p in c.box_pages if p > 0})
@@ -889,7 +972,7 @@ class SkillFarmTask(NodeTask):
         frame = self.ctx.grab()
         if not is_stage_prep_drawer_open(frame) and is_team_blocked_by_flight(frame, self.ctx.matcher):
             ui_log("检测到后台飞行状态阻止更换奇波，正在退回大世界降落后重新进入...")
-            w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=25.0)
+            w_frame = return_to_world_or_homeland(self.ctx, timeout_sec=60.0)
             ensure_overworld_dismounted_if_flying(self.ctx, w_frame, force_press=True)
             frame = self.combat.ensure_at_suliu_stage1_prep()
             frame = self._ensure_stage_prep_characters_filled(frame)
@@ -1164,7 +1247,7 @@ class SemiAutoTask(NodeTask):
         self.combat = DungeonCombatHelper(ctx, store)
         super().__init__(ctx)
 
-    @operation_node("run_semi_auto_round", timeout_sec=900.0, max_retries=1, is_start=True)
+    @operation_node("run_semi_auto_round", timeout_sec=2400.0, max_retries=1, is_start=True)
     def run_semi_auto_round(self) -> NodeOutcome:
         target_casts = int(self.ctx.config.get("target_skill_casts", 50))
         extra_runs = int(self.ctx.config.get("extra_safety_runs", 0))
@@ -1195,7 +1278,7 @@ class SemiAutoTask(NodeTask):
         cur_f = self.ctx.grab()
         if self.ctx.navigator.detect_page_name(cur_f, self.ctx.matcher) == "STAGE_PREP" and is_stage_prep_drawer_open(cur_f):
             self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="close_semi_stage_drawer", frame=cur_f, jitter=False, post_delay=0.55)
-        return_to_world_or_homeland(self.ctx, timeout_sec=45.0)
+        return_to_world_or_homeland(self.ctx, timeout_sec=75.0)
         self.ctx.emit_status("已完成", f"半自动刷取已完成（目标 {target_casts} 次）。", current_batch=[])
         ui_log(f"半自动刷取已完成（目标 {target_casts} 次）。")
         return NodeOutcome.done("半自动刷取完成")

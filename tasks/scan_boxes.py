@@ -147,10 +147,10 @@ class WarehouseScanTask(NodeTask):
         )
         return NodeOutcome.next("exit_cleanly")
 
-    @operation_node("exit_cleanly", timeout_sec=20.0)
+    @operation_node("exit_cleanly", timeout_sec=60.0)
     def exit_cleanly(self) -> NodeOutcome:
         if self.return_overworld:
-            return_to_world_or_homeland(self.ctx, timeout_sec=18.0)
+            return_to_world_or_homeland(self.ctx, timeout_sec=45.0)
         else:
             self.ctx.goto("TEAM_OVERVIEW", timeout_sec=10.0)
         pages_n = self.summary.get("pages", 0)

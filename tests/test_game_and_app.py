@@ -176,7 +176,7 @@ def test_flask_server_api_and_hot_reload(tmp_path: Path) -> None:
     r_status = client.get("/api/status")
     assert r_status.status_code == 200
     data = r_status.get_json()
-    assert data["ok"] and data["version"] == "2.0.1"
+    assert data["ok"] and data["version"] == "2.0.2"
     assert data["stats"]["total"] >= 200
 
     r_cfg = client.post(
@@ -433,9 +433,9 @@ def test_store_clear_all_and_updater_version_logic(tmp_path: Path) -> None:
     assert reloaded.last_scan_at == ""
     assert reloaded.last_warehouse_scan_at == ""
 
-    assert parse_version("v2.0.1") == (2, 0, 1)
-    assert is_newer_version("v2.0.1", "2.0.0") is True
-    assert is_newer_version("v2.0.0", "2.0.0") is False
+    assert parse_version("v2.0.2") == (2, 0, 2)
+    assert is_newer_version("v2.0.2", "2.0.1") is True
+    assert is_newer_version("v2.0.2", "2.0.2") is False
     assert is_newer_version("v1.0.10", APP_VERSION) is False
 
     ps_script = build_apply_script(
@@ -1565,6 +1565,235 @@ def test_flying_mount_overworld_fallback_and_cross_menu_team_dismount() -> None:
     assert any(a.startswith("key:t:dismount_flight") for a in actions)
     assert any(a.startswith("key:l:open_team") for a in actions)
     assert not any("click_esc_team_btn" in a for a in actions)
+
+
+def test_dynamic_menu_positioning_and_slow_laptop_loading_resilience(tmp_path: Path) -> None:
+    """
+    回归验证两项核心玩家反馈：
+    1. 未解锁全部系统图标/玩法的中前期账号：
+       - `ESC_MENU` 上「委托 / 星临图志」按钮位置偏移时，`TemplateAnchor.target_box(hit)` 优先点击实时匹配框 `hit.box`
+         （而非写死的 `(1696, 859)`），且模板被红点/亮背景干扰未命中时自动走局部 OCR 兜底点击；
+       - `COMMISSION_PAGE` 底部页签位置偏移（`read_commission_tab_state == 'unknown'`）且「日渡尘影」卡片居中在 `x=960` 时，
+         自动 OCR 切入「星协集会」并全宽定位居中「日渡尘影」卡片；
+       - `STAGE_CARDS` 仅解锁 1~2 关导致第 `I` 关居中在 `x=910` 时，`ANCHOR_SULIU_CARD1_NUMERAL` 全宽直接命中。
+    2. 低配/后台降频笔记本 `30s+` 慢加载容错：
+       - `ensure_at_suliu_stage1_prep` 遇到退本过场黑屏/加载页时先原地等待加载落地到 `STAGE_PREP`，绝不误退回 `COMMISSION_PAGE`。
+    """
+    from types import SimpleNamespace
+    from engine.matcher import MatchResult, OcrDetection
+    from engine.timer import ClickCircuitBreaker
+    from game.pages import ANCHOR_ESC_COMMISSION, ANCHOR_ESC_TOP, ANCHOR_SULIU_CARD1_NUMERAL
+    from tasks.farm_skills import DungeonCombatHelper
+
+    matcher = VisionMatcher(ROOT_V2 / "assets" / "ui_templates")
+    nav = build_azur_navigator()
+
+    # 1. 验证 TemplateAnchor.target_box 优先采用实时命中框 hit.box，未命中时才回退 click_box
+    shifted_box = Box.from_1080p(780, 790, 1020, 880, name="shifted_commission")
+    matched_hit = MatchResult(matched=True, score=0.89, point_1080=(900, 835), box=shifted_box)
+    unmatched_hit = MatchResult(matched=False, score=0.42, point_1080=(900, 835), box=shifted_box)
+    assert ANCHOR_ESC_COMMISSION.target_box(matched_hit) == shifted_box
+    assert ANCHOR_ESC_COMMISSION.target_box(unmatched_hit) == ANCHOR_ESC_COMMISSION.click_box
+
+    # 在 ESC_MENU 将「委托」按钮贴到左移后的 (760, 780)，验证点击坐标落在左移位置而非旧固定点 1696
+    rng = np.random.default_rng(123)
+    esc_canvas = rng.integers(25, 90, size=(1080, 1920, 3), dtype=np.uint8)
+    comm_tpl = matcher.templates["esc_menu_commission_btn"].bgr
+    ch, cw = comm_tpl.shape[:2]
+    esc_canvas[780 : 780 + ch, 760 : 760 + cw] = comm_tpl
+    top_tpl = matcher.templates["esc_menu_top_icons"].bgr
+    th, tw = top_tpl.shape[:2]
+    esc_canvas[58 : 58 + th, 435 : 435 + tw] = top_tpl
+    esc_pkt = FramePacket(native=esc_canvas)
+    assert matcher.match_anchor(esc_pkt, ANCHOR_ESC_TOP).matched
+    assert matcher.match_anchor(esc_pkt, ANCHOR_ESC_COMMISSION).matched
+
+    clicked_targets: list[tuple[int, int, str]] = []
+    edge_esc_to_comm = nav.pages["ESC_MENU"].edges["COMMISSION_PAGE"]
+    ctx_esc = SimpleNamespace(
+        matcher=matcher,
+        click=lambda tgt, **kw: clicked_targets.append((*tgt.center.to_1080p(), kw.get("name", ""))),
+    )
+    edge_esc_to_comm.action(ctx_esc, esc_pkt)
+    assert len(clicked_targets) == 1
+    cx_clicked, cy_clicked, _ = clicked_targets[0]
+    assert 760 <= cx_clicked <= 760 + cw and 780 <= cy_clicked <= 780 + ch
+
+    # 验证当模板未命中时，ESC_MENU -> COMMISSION_PAGE 自动退回局部 OCR 点击偏移后的「委托」文字框
+    clicked_targets.clear()
+    ocr_only_matcher = SimpleNamespace(
+        match_anchor=lambda _f, _a: unmatched_hit,
+        ocr_box=lambda _f, _b: [OcrDetection("委托", "委托", 0.93, Box.from_1080p(680, 810, 770, 860))],
+    )
+    edge_esc_to_comm.action(
+        SimpleNamespace(
+            matcher=ocr_only_matcher,
+            click=lambda tgt, **kw: clicked_targets.append((*tgt.center.to_1080p(), kw.get("name", ""))),
+        ),
+        esc_pkt,
+    )
+    assert len(clicked_targets) == 1
+    assert 680 <= clicked_targets[0][0] <= 770 and clicked_targets[0][2].endswith("_ocr")
+
+    # 验证当模板弱匹配 (score=0.62 >= 0.56 但 matched=False) 且无 OCR 命中时，绝不误点弱匹配框，严格回退固定 click_box
+    clicked_targets.clear()
+    weak_false_hit = MatchResult(matched=False, score=0.62, point_1080=(900, 835), box=shifted_box)
+    edge_esc_to_comm.action(
+        SimpleNamespace(
+            matcher=SimpleNamespace(match_anchor=lambda _f, _a: weak_false_hit, ocr_box=lambda _f, _b: []),
+            click=lambda tgt, **kw: clicked_targets.append((*tgt.center.to_1080p(), kw.get("name", ""))),
+        ),
+        esc_pkt,
+    )
+    assert len(clicked_targets) == 1
+    assert clicked_targets[0][:2] == ANCHOR_ESC_COMMISSION.click_box.center.to_1080p()
+
+    # 2. 验证委托页底部页签偏移 (unknown) + 「日渡尘影」位于右上首排且跨旧 1320..1380 交界 (x=1280..1410, y=240..290) 时无切字命中
+    comm_state = {"tab": "regional_shifted", "page": "COMMISSION_PAGE"}
+    comm_clicks: list[tuple[int, int, str]] = []
+    neutral_frame = FramePacket(native=np.full((1080, 1920, 3), 140, dtype=np.uint8))
+
+    class _MidGameCommissionMatcher:
+        def ocr_box(self, _f, box: Box):
+            x1, y1, x2, y2 = box.to_1080p()
+            # 底部偏移页签栏：星协集会位于 x=960 (不在默认 1100)
+            if y1 >= 960:
+                return [OcrDetection("星协集会", "星协集会", 0.95, Box.from_1080p(890, 1018, 1030, 1056))]
+            # 切到星协集会后，「日渡尘影」卡片跨 x=1280..1410, y=240..290（必须由完整包含 1280..1410 且覆盖 y=240..290 的分块命中）
+            if comm_state["tab"] == "star_assembly" and x1 <= 1280 and x2 >= 1410 and y1 <= 240 and y2 >= 290:
+                return [OcrDetection("日渡尘影", "日渡尘影", 0.96, Box.from_1080p(1280, 240, 1410, 290))]
+            return []
+
+    def _comm_click(tgt, **kw):
+        pt_1080 = tgt.center.to_1080p() if isinstance(tgt, Box) else tgt.to_1080p()
+        name = kw.get("name", "")
+        comm_clicks.append((*pt_1080, name))
+        if "tab_star_assembly" in name:
+            comm_state["tab"] = "star_assembly"
+        elif name == "click_ridu_entry" and 1280 <= pt_1080[0] <= 1410 and 240 <= pt_1080[1] <= 360:
+            comm_state["page"] = "RIDU_HUB"
+
+    comm_ctx = SimpleNamespace(
+        config={"hotkeys": {}},
+        matcher=_MidGameCommissionMatcher(),
+        navigator=SimpleNamespace(
+            detect_page_name=lambda _f, _m: comm_state["page"],
+            handle_popups=lambda *_a, **_k: False,
+        ),
+        breaker=ClickCircuitBreaker(),
+        check_stop=lambda: None,
+        grab=lambda: neutral_frame,
+        click=_comm_click,
+        sleep=lambda _s: None,
+    )
+    helper = DungeonCombatHelper(comm_ctx, ProgressStore(tmp_path / "dex_status.json"))
+    entered_page, _ = helper._enter_ridu_from_commission(neutral_frame)
+    assert entered_page == "RIDU_HUB"
+    assert any("tab_star_assembly_ocr" in n for _, _, n in comm_clicks)
+    assert any(n == "click_ridu_entry" and 1280 <= x <= 1410 for x, _, n in comm_clicks)
+
+    # 验证真未解锁「星协集会」（仍停留在地区委托页，无星协/日渡文字）时，即使重试多次也绝不盲点 (1635, 622)
+    import pytest
+    from engine.timer import GameStuckError, Timer
+
+    locked_canvas = np.full((1080, 1920, 3), 180, dtype=np.uint8)
+    locked_canvas[1024:1056, 695:860] = 40  # read_commission_tab_state == "regional"
+    locked_frame = FramePacket(native=locked_canvas)
+    locked_clicks: list[str] = []
+    fake_t = [1000.0]
+
+    def _adv_grab():
+        fake_t[0] += 3.0
+        return locked_frame
+
+    orig_clock = Timer.__init__.__kwdefaults__["clock"]
+    Timer.__init__.__kwdefaults__["clock"] = lambda: fake_t[0]
+    try:
+        locked_ctx = SimpleNamespace(
+            config={"hotkeys": {}},
+            matcher=SimpleNamespace(ocr_box=lambda _f, _b: []),
+            navigator=SimpleNamespace(
+                detect_page_name=lambda _f, _m: "COMMISSION_PAGE",
+                handle_popups=lambda *_a, **_k: False,
+            ),
+            breaker=ClickCircuitBreaker(),
+            check_stop=lambda: None,
+            grab=_adv_grab,
+            click=lambda _t, **kw: locked_clicks.append(kw.get("name", "")),
+            sleep=lambda _s: None,
+        )
+        with pytest.raises(GameStuckError):
+            DungeonCombatHelper(locked_ctx, ProgressStore(tmp_path / "dex_locked.json"))._enter_ridu_from_commission(locked_frame)
+    finally:
+        Timer.__init__.__kwdefaults__["clock"] = orig_clock
+    assert "click_ridu_entry" not in locked_clicks
+
+    # 3. 验证仅解锁第 I 关导致卡片居中 (x=910) 时，ANCHOR_SULIU_CARD1_NUMERAL 全宽直接命中；
+    #    且慢电脑延迟切入 STAGE_PREP 若误入第 II 关 (||) 会被循环顶部统一拦截点关闭退回，仅第 I 关放行
+    cards_canvas = rng.integers(35, 110, size=(1080, 1920, 3), dtype=np.uint8)
+    num_tpl = matcher.templates["suliu_card1_numeral"].bgr
+    nh, nw = num_tpl.shape[:2]
+    cards_canvas[280 : 280 + nh, 880 : 880 + nw] = num_tpl
+    cards_pkt = FramePacket(native=cards_canvas)
+    num_hit = matcher.match_anchor(cards_pkt, ANCHOR_SULIU_CARD1_NUMERAL)
+    assert num_hit.matched and 880 <= num_hit.point_1080[0] <= 880 + nw
+
+    wrong_prep_pkt = FramePacket(native=rng.integers(45, 140, size=(1080, 1920, 3), dtype=np.uint8))
+    right_prep_pkt = FramePacket(native=rng.integers(45, 140, size=(1080, 1920, 3), dtype=np.uint8))
+    # 模拟慢电脑：点击卡片后第 1 帧仍在 STAGE_CARDS（超过 0.85s 延迟），随后切入错误的 STAGE_PREP (II)，被顶部复核关闭后再点入正确的 STAGE_PREP (I)
+    stage_seq = [cards_pkt, cards_pkt, wrong_prep_pkt, wrong_prep_pkt, cards_pkt, right_prep_pkt]
+    stage_actions: list[str] = []
+
+    class _SlowStageMatcher:
+        def match_anchor(self, f, a):
+            return matcher.match_anchor(f, a)
+
+        def ocr_box(self, f, _b):
+            if f is wrong_prep_pkt:
+                return [SimpleNamespace(text="塑流圜影||", normalized_text="塑流圜影", score=0.96)]
+            if f is right_prep_pkt:
+                return [SimpleNamespace(text="塑流圜影|", normalized_text="塑流圜影", score=0.96)]
+            return []
+
+    stage_ctx = SimpleNamespace(
+        config={"hotkeys": {}},
+        matcher=_SlowStageMatcher(),
+        navigator=SimpleNamespace(
+            detect_page_name=lambda f, _m: "STAGE_CARDS" if f is cards_pkt else "STAGE_PREP",
+        ),
+        input=SimpleNamespace(drag=lambda *_a, **_k: stage_actions.append("drag")),
+        grab=lambda: stage_seq.pop(0) if len(stage_seq) > 1 else stage_seq[0],
+        click=lambda _t, **kw: stage_actions.append(kw.get("name", "")),
+        sleep=lambda _s: None,
+    )
+    final_prep = DungeonCombatHelper(stage_ctx, ProgressStore(tmp_path / "dex_stage.json"))._select_stage_one_card(cards_pkt)
+    assert final_prep is right_prep_pkt
+    assert "leave_wrong_stage_card" in stage_actions
+
+    # 4. 验证退本后遇到持续多帧的过场黑屏加载画面时，ensure_at_suliu_stage1_prep 原地等待落地到 STAGE_PREP，绝不误跳 goto("COMMISSION_PAGE")
+    black_loading = FramePacket(native=np.zeros((1080, 1920, 3), dtype=np.uint8))
+    prep_frame = FramePacket(native=rng.integers(50, 150, size=(1080, 1920, 3), dtype=np.uint8))
+    seq = [black_loading, black_loading, black_loading, prep_frame]
+    goto_calls: list[str] = []
+
+    load_ctx = SimpleNamespace(
+        config={"hotkeys": {}},
+        matcher=SimpleNamespace(
+            ocr_box=lambda _f, _b: [SimpleNamespace(text="塑流圜影 I", normalized_text="塑流圜影I", score=0.98)],
+        ),
+        navigator=SimpleNamespace(
+            detect_page_name=lambda f, _m: "UNKNOWN" if f is black_loading else "STAGE_PREP",
+            handle_popups=lambda *_a, **_k: False,
+        ),
+        grab=lambda: seq.pop(0) if len(seq) > 1 else seq[0],
+        sleep=lambda _s: None,
+        click=lambda *_a, **_k: None,
+        goto=lambda target, **_k: (goto_calls.append(str(target)), prep_frame)[1],
+    )
+    out_prep = DungeonCombatHelper(load_ctx, ProgressStore(tmp_path / "dex2.json")).ensure_at_suliu_stage1_prep()
+    assert out_prep is prep_frame
+    assert goto_calls == []
+
 
 
 

@@ -31,13 +31,13 @@ ANCHOR_DEX_DETAIL_TABS = TemplateAnchor("dex_detail_top_tabs", Box.from_1080p(66
 
 ANCHOR_ESC_COMMISSION = TemplateAnchor(
     "esc_menu_commission_btn",
-    Box.from_1080p(1050, 720, 1875, 1005),
+    Box.from_1080p(560, 680, 1890, 1068),
     threshold=0.71,
     click_box=Box.around_1080p(1696, 859, 60, 18, name="btn_esc_commission"),
 )
 ANCHOR_ESC_DEX = TemplateAnchor(
     "esc_menu_dex_btn",
-    Box.from_1080p(600, 885, 1838, 1065),
+    Box.from_1080p(560, 680, 1890, 1068),
     threshold=0.72,
     click_box=Box.around_1080p(1332, 1002, 52, 22, name="btn_esc_dex"),
 )
@@ -70,9 +70,9 @@ ANCHOR_RIDU_HEADER = TemplateAnchor("ridu_header", Box.from_1080p(12, 6, 215, 94
 ANCHOR_RIDU_HUB_BOTTOM = TemplateAnchor("ridu_hub_bottom_title", Box.from_1080p(800, 860, 1120, 968), threshold=0.76)
 ANCHOR_STAGE_CARDS_REWARD = TemplateAnchor("stage_cards_reward_btn", Box.from_1080p(1220, 945, 1550, 1030), threshold=0.80)
 
-# 塑流圜影 I 关卡卡片精准视觉模板（含右侧深色背景防前缀粘连，彻底杜绝 I vs II/III/IV 混淆）
-ANCHOR_SULIU_CARD1_LABEL = TemplateAnchor("suliu_card1_label", Box.from_1080p(240, 680, 560, 930), threshold=0.96)
-ANCHOR_SULIU_CARD1_NUMERAL = TemplateAnchor("suliu_card1_numeral", Box.from_1080p(240, 220, 520, 460), threshold=0.88)
+# 塑流圜影 I 关卡卡片精准视觉模板（含右侧深色背景防前缀粘连，彻底杜绝 I vs II/III/IV 混淆；横向全宽覆盖兼容仅解锁 1~2 关时的居中排布）
+ANCHOR_SULIU_CARD1_LABEL = TemplateAnchor("suliu_card1_label", Box.from_1080p(180, 670, 1740, 940), threshold=0.96)
+ANCHOR_SULIU_CARD1_NUMERAL = TemplateAnchor("suliu_card1_numeral", Box.from_1080p(180, 210, 1740, 470), threshold=0.88)
 
 # 常用 1080p 标准点击位置
 BTN_TOP_RIGHT_CLOSE = Box.around_1080p(1868, 44, 14, 14, name="btn_top_right_close")
@@ -470,15 +470,15 @@ def build_azur_navigator(*, hotkeys: Optional[dict] = None) -> PageNavigator:
     )
     p_commission = nav.register_page(Page("COMMISSION_PAGE", lambda f, m: m.match_anchor(f, ANCHOR_COMMISSION_HEADER).matched))
 
-    # 6. Esc 主菜单与大世界
+    # 6. Esc 主菜单与大世界（先做极小区域顶栏特征短路，避免常规帧扫描大面积主菜单区域）
     p_esc = nav.register_page(
         Page(
             "ESC_MENU",
             lambda f, m: (
-                m.match_anchor(f, ANCHOR_ESC_COMMISSION).matched
-                or m.match_anchor(f, ANCHOR_ESC_DEX).matched
+                m.match_anchor(f, ANCHOR_ESC_TOP).matched
                 or m.match_anchor(f, ANCHOR_ESC_TEAM).matched
-                or m.match_anchor(f, ANCHOR_ESC_TOP).matched
+                or m.match_anchor(f, ANCHOR_ESC_COMMISSION).matched
+                or m.match_anchor(f, ANCHOR_ESC_DEX).matched
             ),
         )
     )
@@ -543,9 +543,51 @@ def build_azur_navigator(*, hotkeys: Optional[dict] = None) -> PageNavigator:
     p_overworld.link_key(p_esc, hk_esc, interval=1.4)
     p_overworld.link_key(p_team_overview, hk_team, interval=1.4)
 
+    def _click_esc_menu_entry(
+        ctx,
+        frame: FramePacket,
+        *,
+        anchor: TemplateAnchor,
+        ocr_keywords: tuple[str, ...],
+        label: str,
+    ) -> None:
+        hit = ctx.matcher.match_anchor(frame, anchor)
+        if hit.matched:
+            ctx.click(hit.box, name=label, frame=frame, interval=0.0)
+            return
+        if hasattr(ctx.matcher, "ocr_box"):
+            for det in ctx.matcher.ocr_box(frame, anchor.search_box):
+                norm = det.normalized_text.replace(" ", "")
+                if det.score >= 0.55 and any(kw in norm for kw in ocr_keywords):
+                    ctx.click(det.box, name=f"{label}_ocr", frame=frame, interval=0.0)
+                    return
+        ctx.click(anchor.target_box(hit), name=label, frame=frame, interval=0.0)
+
     p_esc.link_key(p_overworld, hk_esc, interval=1.3)
-    p_esc.link_click(p_commission, ANCHOR_ESC_COMMISSION, interval=2.0)
-    p_esc.link_click(p_dex_grid, ANCHOR_ESC_DEX, interval=1.8)
+    p_esc.link(
+        p_commission,
+        lambda ctx, f: _click_esc_menu_entry(
+            ctx,
+            f,
+            anchor=ANCHOR_ESC_COMMISSION,
+            ocr_keywords=("委托",),
+            label="nav:ESC_MENU->COMMISSION_PAGE",
+        ),
+        interval=2.0,
+        description="nav:ESC_MENU->COMMISSION_PAGE",
+    )
+    p_esc.link(
+        p_dex_grid,
+        lambda ctx, f: _click_esc_menu_entry(
+            ctx,
+            f,
+            anchor=ANCHOR_ESC_DEX,
+            ocr_keywords=("星临图志", "图志"),
+            label="nav:ESC_MENU->DEX_GRID",
+        ),
+        interval=1.8,
+        description="nav:ESC_MENU->DEX_GRID",
+    )
     p_esc.link_click(p_team_overview, ANCHOR_ESC_TEAM, interval=1.5)
 
     p_dex_detail.link_key(p_dex_grid, hk_esc, interval=1.2)
@@ -576,7 +618,7 @@ def build_azur_navigator(*, hotkeys: Optional[dict] = None) -> PageNavigator:
     return nav
 
 
-def return_to_world_or_homeland(ctx, *, timeout_sec: float = 35.0) -> FramePacket:
+def return_to_world_or_homeland(ctx, *, timeout_sec: float = 75.0) -> FramePacket:
     """
     安全退出所有功能菜单回到玩家自由漫游画面（同时兼容普通大世界 `OVERWORLD` 与家园场景 / 自定义编队键场景）。
 

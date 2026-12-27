@@ -133,7 +133,7 @@ def open_team_overview_safely(ctx: TaskContext) -> FramePacket:
         return ctx.goto("TEAM_OVERVIEW", timeout_sec=10.0)
 
     if cur != "OVERWORLD":
-        frame = return_to_world_or_homeland(ctx, timeout_sec=25.0)
+        frame = return_to_world_or_homeland(ctx, timeout_sec=60.0)
 
     hk_team = str(ctx.config.get("hotkeys", {}).get("open_team", "l"))
     hk_esc = str(ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
