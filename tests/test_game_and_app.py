@@ -1845,6 +1845,95 @@ def test_rgba_masked_headers_resist_catpaw_and_extreme_backgrounds() -> None:
         assert nav.detect_page_name(neg_pkt, matcher) != "COMMISSION_PAGE"
 
 
+def test_pre_equipped_abyss_darkened_kibo_recognition_and_inplace_slot_keep(tmp_path: Path) -> None:
+    """
+    回归验证待刷奇波已提前挂在深渊准备页 (`STAGE_PREP`) 编队中的场景（如原地进化或提前配入队伍的 `NO.191 碧空幼龙`）：
+    1. 游戏对已入队奇波叠加 `(1)` 灰圈角标、压暗暗褐色剪影蒙版与青色选中菱形光效，导致彩色分掉至 ~0.23、结构分掉至 ~0.39 时，
+       `locate_targets_on_page` 与 `scan_page_inventory` 均能稳定认出（含默认真名与自定义昵称），同时依然拦截冒名顶替；
+    2. 当目标奇波已位于当前选中的 `target_slot_idx`（底部青色选中光效 `bot_glow >= 0.12`）时，`_try_equip_from_layout` 原地保留零多余卸装点击，
+       且 `_choose_start_page(..., cur_page=20)` 直接优先扫描当前已展开的第 20 屋，不再跳回第 1 屋白翻 20 页。
+    """
+    from types import SimpleNamespace
+    from game.kibo_matcher import STAGE_BOX_COL_X_1080, STAGE_PREP_TOP_GRID, STAGE_TOP_PILL_Y_1080, STAGE_TOP_SPRITE_Y_1080
+    from game.store import FarmCandidate
+    from tasks.farm_skills import SkillFarmTask
+
+    cat = KiboCatalog(ROOT_V2 / "data" / "kibo_db.json")
+    vm = VisionMatcher(ROOT_V2 / "assets" / "ui_templates")
+    km = CoarseToFineKiboMatcher(cat, vm, ROOT_V2 / "assets" / "pixel_sprites", tmp_path / "auto_dex")
+
+    m191 = cat.by_no["191"]
+    t191 = km.get_sprite_templates(m191)[0]
+
+    # 构造 STAGE_PREP 左侧磨砂亮底抽屉，并在 (3, 0) 绘制已上阵压暗剪影版 NO.191 碧空幼龙 + 左上 (1) 灰圈 + 底部青色选中光效
+    drawer = np.full((1080, 1920, 3), 218, dtype=np.uint8)
+    px = STAGE_BOX_COL_X_1080[0]
+    py = STAGE_TOP_PILL_Y_1080[3]
+    sy = STAGE_TOP_SPRITE_Y_1080[3]
+
+    # 模拟青白选中光效背景与底部菱形光角
+    drawer[sy - 36 : py + 12, px - 46 : px + 46] = (248, 246, 222)  # BGR 浅青白高亮
+    drawer[py + 13 : py + 25, px - 18 : px + 18] = (245, 242, 198)  # HSV H~92 青色高亮角 (bot_glow > 0.25)
+    drawer[py - 8 : py + 8, px - 36 : px + 36] = (62, 66, 66)  # 名牌深灰胶囊
+    cv2.circle(drawer, (px - 41, sy - 34), 11, (135, 135, 135), -1)  # 左上 (1) 入队灰圈角标
+
+    # 将碧空幼龙压暗为深渊已入队扁平暗褐灰剪影（复现真机 bgr ~ 0.23, struct ~ 0.39~0.55）
+    fg = t191.mask > 0
+    g191 = cv2.cvtColor(t191.bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    flat_luma = np.where(g191 < 85, 36.0 + g191 * 0.25, 86.0 + (g191 - 85.0) * 0.08)
+    shaded = np.stack([flat_luma * 0.94, flat_luma * 0.98, flat_luma * 1.02], axis=-1).clip(0, 255).astype(np.uint8)
+    y1, y2 = sy + t191.dy1, sy + t191.dy2
+    x1, x2 = px + t191.dx1, px + t191.dx2
+    drawer[y1:y2, x1:x2][fg] = shaded[fg]
+    pkt = FramePacket(native=drawer)
+
+    assert km._has_stage_team_badge_1080(pkt.canvas_1080, px, sy) is True
+    assert km._has_stage_focused_glow_1080(pkt.canvas_1080, px, py) is True
+
+    # 1. 真名「碧空幼龙」下必须精准定位且通过盘点
+    vm.ocr_line = lambda _f, b: ("碧空幼龙", "碧空幼龙", 0.99) if b.name == "pill_3_0" else ("", "", 0.0)
+    locs = km.locate_targets_on_page(pkt, {"191"}, layout=STAGE_PREP_TOP_GRID, skip_equipped=False)
+    assert len(locs) == 1 and locs[0].no == "191" and locs[0].equipped_glow is True
+    avail, _, unread = km.scan_page_inventory(pkt, layout=STAGE_PREP_TOP_GRID)
+    assert "191" in avail and unread == 0
+
+    # 2. 自定义昵称「大蓝龙」下仍能通过压暗边缘结构兜底定位
+    vm.ocr_line = lambda _f, b: ("大蓝龙", "大蓝龙", 0.96) if b.name == "pill_3_0" else ("", "", 0.0)
+    locs_nick = km.locate_targets_on_page(pkt, {"191"}, layout=STAGE_PREP_TOP_GRID, skip_equipped=False)
+    assert len(locs_nick) == 1 and locs_nick[0].no == "191"
+
+    # 3. 验证 _choose_start_page 优先保留当前已打开的第 20 屋，且 _try_equip_from_layout 对已在当前槽位的奇波执行零多余点击
+    vm.ocr_line = lambda _f, b: ("碧空幼龙", "碧空幼龙", 0.99) if b.name == "pill_3_0" else ("", "", 0.0)
+    clicks: list[str] = []
+    stub_ctx = SimpleNamespace(
+        config={"hotkeys": {}},
+        matcher=vm,
+        navigator=build_azur_navigator(),
+        grab=lambda: pkt,
+        click=lambda _t, **kw: clicks.append(kw.get("name", "")),
+        sleep=lambda _s: None,
+        emit_status=lambda *_a, **_k: None,
+        check_stop=lambda: None,
+    )
+    task = SkillFarmTask(stub_ctx, cat, ProgressStore(tmp_path / "dex.json"), km)
+    cand = FarmCandidate(meta=m191, current_casts=0, goal_casts=50, needed_runs=50, box_pages=list(range(1, 21)))
+    assert task._choose_start_page([cand], cur_page=20) == 20
+
+    _, equipped, _, changed = task._try_equip_from_layout(
+        pkt,
+        layout=STAGE_PREP_TOP_GRID,
+        cur_page=20,
+        max_boxes=60,
+        is_bottom_scroll=False,
+        by_no={"191": cand},
+        remaining_nos={"191"},
+        equipped=[],
+    )
+    assert changed is True and len(equipped) == 1 and equipped[0].meta.no == "191"
+    assert clicks == []
+
+
+
 
 
 

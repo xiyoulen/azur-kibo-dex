@@ -928,11 +928,14 @@ class SkillFarmTask(NodeTask):
             self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="close_stage_drawer", frame=frame, jitter=False, post_delay=0.55)
         return_to_world_or_homeland(self.ctx, timeout_sec=75.0)
 
-    def _choose_start_page(self, pending: list[FarmCandidate]) -> int:
+    def _choose_start_page(self, pending: list[FarmCandidate], *, cur_page: Optional[int] = None) -> int:
         known_pages = sorted({p for c in pending for p in c.box_pages if p > 0})
         if not known_pages:
-            return self.last_box_page
-        ahead = [p for p in known_pages if p >= self.last_box_page]
+            return cur_page if (cur_page is not None and cur_page > 0) else self.last_box_page
+        if cur_page is not None and cur_page in known_pages:
+            return cur_page
+        anchor_page = cur_page if (cur_page is not None and cur_page > 0) else self.last_box_page
+        ahead = [p for p in known_pages if p >= anchor_page]
         return ahead[0] if ahead else known_pages[0]
 
     def _ensure_stage_prep_characters_filled(self, frame: FramePacket) -> FramePacket:
@@ -1069,9 +1072,9 @@ class SkillFarmTask(NodeTask):
         frame = self.combat.ensure_at_suliu_stage1_prep()
         frame = self._ensure_stage_prep_characters_filled(frame)
 
-        # 先选中第 1 号奇波槽并跳到起始页（注意：点击右侧槽位会自动跳回该槽旧奇波所在屋，因此必须在切槽后再跳页！）
+        # 先选中第 1 号奇波槽并跳到起始页（若当前已展开的那一屋本身就在候选页集合内，直接先扫当前屋，避免已上阵奇波白翻 20 页）
         cur_page, frame = self._focus_stage_pet_slot(0)
-        start_page = self._choose_start_page(pending)
+        start_page = self._choose_start_page(pending, cur_page=cur_page)
         cur_page, frame = self._jump_stage_box_to_page(cur_page, start_page, max_boxes=max_boxes)
 
         equipped: list[ActiveBatchSlot] = []
@@ -1174,25 +1177,65 @@ class SkillFarmTask(NodeTask):
             hit = hits[0]
             tried_nos.add(hit.no)
             target_slot_idx = len(equipped)
-
-            if hit.equipped_glow:
-                # 先点 1 下卸下旧槽占用，再确保焦点仍在 target_slot_idx 并回到当前页对应滚动位置
-                self.ctx.click(hit.click_point, name=f"unequip_existing_{hit.no}", frame=frame, jitter=False, post_delay=0.30)
-                box_now, frame = self._focus_stage_pet_slot(target_slot_idx)
-                cur_page, frame = self._jump_stage_box_to_page(box_now, cur_page, max_boxes=max_boxes)
-                if is_bottom_scroll:
-                    frame = self._scroll_stage_drawer_to_bottom()
-                elif self._drawer_at_bottom:
-                    frame = self._scroll_stage_drawer_to_top()
-
-            # 此时焦点已锁定在 target_slot_idx 且画面停留在 cur_page，单击后复核左上角 (1) 入队灰圈角标防吞点击
-            self.ctx.click(hit.click_point, name=f"equip_stage_kibo_{hit.no}", frame=frame, jitter=False, post_delay=0.36)
-            frame = self.ctx.grab()
             px_1080 = layout.col_x[hit.col]
+            py_1080 = layout.row_pill_y[hit.row]
             sy_1080 = layout.row_sprite_y[hit.row]
-            if not self.kibo_matcher._has_stage_team_badge_1080(frame.canvas_1080, px_1080, sy_1080):
-                self.ctx.click(hit.click_point, name=f"retry_equip_stage_kibo_{hit.no}", frame=frame, jitter=False, post_delay=0.40)
-                frame = self.ctx.grab()
+
+            already_on_target = (
+                hit.equipped_glow
+                and self.kibo_matcher._has_stage_team_badge_1080(frame.canvas_1080, px_1080, sy_1080)
+                and self.kibo_matcher._has_stage_focused_glow_1080(frame.canvas_1080, px_1080, py_1080)
+            )
+            if not already_on_target:
+                if hit.equipped_glow:
+                    # 目标奇波已提前挂在当前编队的其他槽位上：先点 1 下（可能直接换到当前选中槽，也可能从旧槽卸下）
+                    self.ctx.click(hit.click_point, name=f"unequip_existing_{hit.no}", frame=frame, jitter=False, post_delay=0.36)
+                    frame = self.ctx.grab()
+                    now_badged = self.kibo_matcher._has_stage_team_badge_1080(frame.canvas_1080, px_1080, sy_1080)
+                    now_focused = self.kibo_matcher._has_stage_focused_glow_1080(frame.canvas_1080, px_1080, py_1080)
+                    if now_badged and now_focused:
+                        already_on_target = True
+                    elif now_badged and not now_focused:
+                        # 跨槽直接点击未能卸下：遍历其余槽位定位并主动卸下该奇波，再切回 target_slot_idx
+                        for other_idx in range(3):
+                            if other_idx == target_slot_idx:
+                                continue
+                            box_other, frame = self._focus_stage_pet_slot(other_idx)
+                            cur_page, frame = self._jump_stage_box_to_page(box_other, cur_page, max_boxes=max_boxes)
+                            if is_bottom_scroll:
+                                frame = self._scroll_stage_drawer_to_bottom()
+                            elif self._drawer_at_bottom:
+                                frame = self._scroll_stage_drawer_to_top()
+                            if self.kibo_matcher._has_stage_focused_glow_1080(frame.canvas_1080, px_1080, py_1080):
+                                self.ctx.click(
+                                    hit.click_point,
+                                    name=f"unequip_other_slot_{other_idx + 1}_{hit.no}",
+                                    frame=frame,
+                                    jitter=False,
+                                    post_delay=0.36,
+                                )
+                                break
+                        box_now, frame = self._focus_stage_pet_slot(target_slot_idx)
+                        cur_page, frame = self._jump_stage_box_to_page(box_now, cur_page, max_boxes=max_boxes)
+                        if is_bottom_scroll:
+                            frame = self._scroll_stage_drawer_to_bottom()
+                        elif self._drawer_at_bottom:
+                            frame = self._scroll_stage_drawer_to_top()
+                    else:
+                        box_now, frame = self._focus_stage_pet_slot(target_slot_idx)
+                        cur_page, frame = self._jump_stage_box_to_page(box_now, cur_page, max_boxes=max_boxes)
+                        if is_bottom_scroll:
+                            frame = self._scroll_stage_drawer_to_bottom()
+                        elif self._drawer_at_bottom:
+                            frame = self._scroll_stage_drawer_to_top()
+
+                if not already_on_target:
+                    # 此时焦点已锁定在 target_slot_idx 且画面停留在 cur_page，单击后复核左上角 (1) 入队灰圈角标防吞点击
+                    self.ctx.click(hit.click_point, name=f"equip_stage_kibo_{hit.no}", frame=frame, jitter=False, post_delay=0.36)
+                    frame = self.ctx.grab()
+                    if not self.kibo_matcher._has_stage_team_badge_1080(frame.canvas_1080, px_1080, sy_1080):
+                        self.ctx.click(hit.click_point, name=f"retry_equip_stage_kibo_{hit.no}", frame=frame, jitter=False, post_delay=0.40)
+                        frame = self.ctx.grab()
 
             cand = by_no[hit.no]
             remaining_nos.discard(hit.no)

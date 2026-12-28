@@ -431,6 +431,12 @@ class CoarseToFineKiboMatcher:
         return gray_circle >= 0.16
 
     @classmethod
+    def _has_stage_focused_glow_1080(cls, canvas: np.ndarray, px: int, py: int) -> bool:
+        """检测 STAGE_PREP 抽屉名牌下方菱形青白高亮角（实测当前选中槽位 ~0.26..0.30，其余槽位 <= 0.003）。"""
+        patch = canvas[max(0, py + 12) : min(1080, py + 28), max(0, px - 22) : min(1920, px + 22)]
+        return cls._cyan_glow_ratio(patch) >= 0.12
+
+    @classmethod
     def inspect_grid_slots(cls, frame: FramePacket, *, layout: GridLayout1080 = TEAM_QUICK_GRID) -> list[SlotState]:
         """0.3ms 内完成指定布局所有槽位的空满、状态横条与已装备状态检测。"""
         canvas = frame.canvas_1080
@@ -441,15 +447,16 @@ class CoarseToFineKiboMatcher:
             for col, px in enumerate(layout.col_x):
                 sx = px + layout.sprite_dx
                 has_badge = cls._has_status_badge_1080(canvas, px, py) if layout.check_status_badge else False
+                has_stage_badge = cls._has_stage_team_badge_1080(canvas, px, sy) if layout.check_stage_team_badge else False
                 caption = gray[max(0, py - 6) : min(1080, py + 7), max(0, px - 32) : min(1920, px + 24)]
                 dark_ratio = float((caption < 106).mean()) if caption.size else 0.0
                 sp_patch = gray[max(0, sy - 19) : min(1080, sy + 21), max(0, sx - 25) : min(1920, sx + 25)]
                 edge_ratio = float((np.abs(cv2.Laplacian(sp_patch, cv2.CV_16S)) > 34).mean()) if sp_patch.size else 0.0
-                occupied = has_badge or dark_ratio >= 0.28 or (dark_ratio >= 0.14 and edge_ratio >= 0.075)
+                occupied = has_badge or has_stage_badge or dark_ratio >= 0.28 or (dark_ratio >= 0.14 and edge_ratio >= 0.075)
 
                 equipped = False
                 if occupied:
-                    if layout.check_stage_team_badge and cls._has_stage_team_badge_1080(canvas, px, sy):
+                    if has_stage_badge:
                         equipped = True
                     else:
                         bot_glow = cls._cyan_glow_ratio(canvas[max(0, sy + 50) : min(1080, sy + 68), max(0, px - 19) : min(1920, px + 19)])
@@ -740,16 +747,29 @@ class CoarseToFineKiboMatcher:
             return True
 
         is_explicit_shiny = "星彩" in (raw_label or "")
+        bgr_reject_thr = 0.68 if slot.equipped_glow else 0.64
+        bgr_reject_diff = 0.28 if slot.equipped_glow else 0.22
         if not is_explicit_shiny:
             for km in self.rank_top_candidates_fast(frame, slot, top_k=5):
                 if km.no == claimed_meta.no or km.name == claimed_meta.name:
                     continue
                 other_bgr = self.score_sprite_on_slot(frame, km, slot)
-                if other_bgr >= 0.64 and (other_bgr - claimed_bgr) >= 0.22:
+                if other_bgr >= bgr_reject_thr and (other_bgr - claimed_bgr) >= bgr_reject_diff:
                     return False
 
         edge_cache = self.make_slot_edge_cache(frame, slot)
         claimed_struct = self.score_structure_on_slot(frame, claimed_meta, slot, slot_edge_cache=edge_cache)
+        if slot.equipped_glow:
+            # 已在编队中的奇波（如深渊准备页 ① 压暗剪影 + 青色选中光效）会被游戏蒙上一层暗褐色，色彩分与内部纹理分均大幅衰减；
+            # 仅当另一物种在结构轮廓上高分且大幅反超当前名称物种时才判为冒名顶替。
+            for km in self.rank_top_structural_candidates_fast(frame, slot, top_k=5):
+                if km.no == claimed_meta.no or km.name == claimed_meta.name:
+                    continue
+                other_st = self.score_structure_on_slot(frame, km, slot, slot_edge_cache=edge_cache)
+                if other_st >= 0.68 and (other_st - claimed_struct) >= 0.24:
+                    return False
+            return True
+
         if is_explicit_shiny:
             return bool(claimed_struct >= (0.30 if slot.has_status_badge else 0.34))
         if slot.has_status_badge:
@@ -893,10 +913,10 @@ class CoarseToFineKiboMatcher:
                 if not remaining_nos:
                     break
 
-                # 异色（星彩）+ 自定义改名 / 遮挡名牌兜底：仅当全图鉴无任何原色高分匹配时启动边缘结构光环匹配
+                # 异色（星彩）+ 自定义改名 / 已入队压暗剪影 + 改名兜底：仅当全图鉴无任何原色高分匹配时启动边缘结构光环匹配
                 top_bgr_probe = self.rank_top_candidates_fast(frame, s, top_k=3)
                 max_catalog_bgr = max((self.score_sprite_on_slot(frame, km, s) for km in top_bgr_probe), default=0.0)
-                if max_catalog_bgr >= 0.58:
+                if max_catalog_bgr >= (0.68 if s.equipped_glow else 0.58):
                     continue
 
                 edge_cache = self.make_slot_edge_cache(frame, s)
@@ -912,8 +932,13 @@ class CoarseToFineKiboMatcher:
                 if len(st_scores) >= 2:
                     top_st_sc, top_st_no = st_scores[0]
                     st_margin = top_st_sc - st_scores[1][0]
-                    min_st_req = 0.52 if s.has_status_badge else 0.58
-                    if top_st_no in remaining_nos and top_st_sc >= min_st_req and st_margin >= 0.06:
+                    if s.equipped_glow:
+                        min_st_req = 0.38
+                        min_margin_req = 0.08 if top_st_sc < 0.52 else 0.06
+                    else:
+                        min_st_req = 0.52 if s.has_status_badge else 0.58
+                        min_margin_req = 0.06
+                    if top_st_no in remaining_nos and top_st_sc >= min_st_req and st_margin >= min_margin_req:
                         found[key] = LocatedKiboSlot(top_st_no, s.row, s.col, top_st_sc, f"ShinyStruct({top_st_sc:.2f})", s.click_point, s.equipped_glow)
                         remaining_nos.discard(top_st_no)
 
