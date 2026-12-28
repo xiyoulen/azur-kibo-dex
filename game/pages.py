@@ -50,10 +50,10 @@ ANCHOR_ESC_TEAM = TemplateAnchor(
 ANCHOR_ESC_TOP = TemplateAnchor("esc_menu_top_icons", Box.from_1080p(420, 49, 600, 120), threshold=0.76)
 
 ANCHOR_OVERWORLD_L_BADGE = TemplateAnchor("overworld_team_L_badge", Box.from_1080p(1702, 135, 1905, 218), threshold=0.70, mode="luma")
-ANCHOR_COMMISSION_HEADER = TemplateAnchor("commission_header", Box.from_1080p(16, 10, 170, 90), threshold=0.77)
+ANCHOR_COMMISSION_HEADER = TemplateAnchor("commission_header", Box.from_1080p(16, 10, 170, 90), threshold=0.75, mode="luma")
 
-ANCHOR_TEAM_QUICK_HEADER = TemplateAnchor("team_quick_header", Box.from_1080p(75, 16, 220, 78), threshold=0.79)
-ANCHOR_TEAM_HEADER = TemplateAnchor("team_header", Box.from_1080p(15, 11, 165, 90), threshold=0.77)
+ANCHOR_TEAM_QUICK_HEADER = TemplateAnchor("team_quick_header", Box.from_1080p(75, 16, 220, 78), threshold=0.78, mode="luma")
+ANCHOR_TEAM_HEADER = TemplateAnchor("team_header", Box.from_1080p(15, 11, 165, 90), threshold=0.76, mode="luma")
 ANCHOR_TEAM_QUICK_BTN = TemplateAnchor(
     "team_quick_btn",
     Box.from_1080p(1320, 949, 1890, 1054),

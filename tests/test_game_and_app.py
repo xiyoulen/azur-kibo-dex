@@ -176,7 +176,7 @@ def test_flask_server_api_and_hot_reload(tmp_path: Path) -> None:
     r_status = client.get("/api/status")
     assert r_status.status_code == 200
     data = r_status.get_json()
-    assert data["ok"] and data["version"] == "2.0.2"
+    assert data["ok"] and data["version"] == "2.0.3"
     assert data["stats"]["total"] >= 200
 
     r_cfg = client.post(
@@ -433,9 +433,9 @@ def test_store_clear_all_and_updater_version_logic(tmp_path: Path) -> None:
     assert reloaded.last_scan_at == ""
     assert reloaded.last_warehouse_scan_at == ""
 
-    assert parse_version("v2.0.2") == (2, 0, 2)
-    assert is_newer_version("v2.0.2", "2.0.1") is True
-    assert is_newer_version("v2.0.2", "2.0.2") is False
+    assert parse_version("v2.0.3") == (2, 0, 3)
+    assert is_newer_version("v2.0.3", "2.0.2") is True
+    assert is_newer_version("v2.0.3", "2.0.3") is False
     assert is_newer_version("v1.0.10", APP_VERSION) is False
 
     ps_script = build_apply_script(
@@ -1793,6 +1793,57 @@ def test_dynamic_menu_positioning_and_slow_laptop_loading_resilience(tmp_path: P
     out_prep = DungeonCombatHelper(load_ctx, ProgressStore(tmp_path / "dex2.json")).ensure_at_suliu_stage1_prep()
     assert out_prep is prep_frame
     assert goto_calls == []
+
+
+def test_rgba_masked_headers_resist_catpaw_and_extreme_backgrounds() -> None:
+    """
+    回归验证 Issue #6（星协集会浅粉白猫爪法杖晃动到左上角「★ 委托」正后方导致无掩膜模板掉分至 0.7617）：
+    `commission_header`、`team_header`、`team_quick_header` 启用 RGBA 字形+描边透明掩膜 + `luma` 匹配后，
+    在深色、纯黑、纯白雪地、粉白渐变等任意半透明背景上均高分命中，且与其他页面标题绝不串味。
+    """
+    from game.pages import ANCHOR_COMMISSION_HEADER, ANCHOR_DEX_HEADER, ANCHOR_RIDU_HEADER, ANCHOR_TEAM_HEADER, ANCHOR_TEAM_QUICK_HEADER
+
+    matcher = VisionMatcher(ROOT_V2 / "assets" / "ui_templates")
+    nav = build_azur_navigator()
+    rng = np.random.default_rng(2026)
+
+    for anchor, (ox, oy) in (
+        (ANCHOR_COMMISSION_HEADER, (37, 22)),
+        (ANCHOR_TEAM_HEADER, (36, 25)),
+        (ANCHOR_TEAM_QUICK_HEADER, (91, 31)),
+    ):
+        tpl = matcher.templates[anchor.template_name]
+        assert tpl.mask is not None and int((tpl.mask > 0).sum()) >= 1000
+        th, tw = tpl.bgr.shape[:2]
+        fg = tpl.mask > 200
+        halo = (tpl.mask > 0) & (~fg)
+        alpha = np.where(fg, 0.92, np.where(halo, 0.36, 0.0))[..., None]
+        glyph = np.where(fg[..., None], tpl.bgr.astype(np.float32), 32.0)
+
+        for bg_color in (
+            np.full((th, tw, 3), 20, dtype=np.uint8),  # 深夜/暗洞纯黑背景
+            np.full((th, tw, 3), 242, dtype=np.uint8),  # 雪地纯白高亮背景
+            np.full((th, tw, 3), (218, 192, 225), dtype=np.uint8),  # 星协集会浅粉紫猫爪背景
+        ):
+            comp = np.clip(glyph * alpha + bg_color.astype(np.float32) * (1.0 - alpha), 0, 255).astype(np.uint8)
+            canvas = rng.integers(50, 180, size=(1080, 1920, 3), dtype=np.uint8)
+            canvas[oy : oy + th, ox : ox + tw] = comp
+            pkt = FramePacket(native=canvas)
+            hit = matcher.match_anchor(pkt, anchor)
+            assert hit.matched and hit.score >= 0.85, f"{anchor.template_name} failed on bg {bg_color[0, 0]}: {hit}"
+
+    # 交叉防误判：贴入图鉴或日渡尘影标题时，三个半透明标题锚点绝不误触发
+    for neg_anchor in (ANCHOR_DEX_HEADER, ANCHOR_RIDU_HEADER):
+        nt = matcher.templates[neg_anchor.template_name].bgr
+        nh, nw = nt.shape[:2]
+        neg_canvas = rng.integers(45, 165, size=(1080, 1920, 3), dtype=np.uint8)
+        neg_canvas[22 : 22 + nh, 35 : 35 + nw] = nt
+        neg_pkt = FramePacket(native=neg_canvas)
+        assert not matcher.match_anchor(neg_pkt, ANCHOR_COMMISSION_HEADER).matched
+        assert not matcher.match_anchor(neg_pkt, ANCHOR_TEAM_HEADER).matched
+        assert not matcher.match_anchor(neg_pkt, ANCHOR_TEAM_QUICK_HEADER).matched
+        assert nav.detect_page_name(neg_pkt, matcher) != "COMMISSION_PAGE"
+
 
 
 
