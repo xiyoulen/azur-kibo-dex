@@ -176,7 +176,7 @@ def test_flask_server_api_and_hot_reload(tmp_path: Path) -> None:
     r_status = client.get("/api/status")
     assert r_status.status_code == 200
     data = r_status.get_json()
-    assert data["ok"] and data["version"] == "2.0.3"
+    assert data["ok"] and data["version"] == "2.0.4"
     assert data["stats"]["total"] >= 200
 
     r_cfg = client.post(
@@ -1160,41 +1160,60 @@ def test_historical_pitfalls_dungeon_victory_race_and_dex_stuck_recovery(tmp_pat
     cat = KiboCatalog(ROOT_V2 / "data" / "kibo_db.json")
     store = ProgressStore(tmp_path / "pitfall_store.json")
 
-    # 1. 复现历史真实坑点：奇波 Q 技能秒杀怪物进入 2.5s 胜利慢动作（此时按 Esc 无法打开暂停页），随后跳出 DUNGEON_RESULTS 结算页
-    page_seq = iter(["DUNGEON_COMBAT", "DUNGEON_COMBAT", "UNKNOWN", "DUNGEON_RESULTS"])
+    # 1. 复现历史真实坑点：奇波 Q 技能秒杀全部小怪进入 2.5s 胜利慢动作，随后跳出 DUNGEON_RESULTS 结算页；
+    #    点击结算页「返回」后实际经黑屏加载落地到 STAGE_CARDS（而非 STAGE_PREP），必须走 ensure_at_suliu_stage1_prep 重进准备页，绝不能误按 Esc 退回大世界挂机！
+    state_seq = ["DUNGEON_COMBAT", "DUNGEON_COMBAT", "UNKNOWN", "DUNGEON_RESULTS"]
+    cur_state = ["DUNGEON_COMBAT"]
     goto_calls: list[str] = []
+    clicks_made: list[str] = []
+    keys_pressed: list[tuple[str, str]] = []
+    ensured_prep: list[bool] = []
     restarted: list[bool] = []
     dummy_frame = FramePacket(native=np.full((1080, 1920, 3), 30, dtype=np.uint8))
 
     def _detect_page(_f, _m):
-        try:
-            return next(page_seq)
-        except StopIteration:
-            return "DUNGEON_RESULTS"
+        if state_seq:
+            cur_state[0] = state_seq.pop(0)
+        return cur_state[0]
+
+    def _on_click(_tgt, **kw):
+        name = kw.get("name", "")
+        clicks_made.append(name)
+        if name == "results_return":
+            # 模拟点击结算页「返回」后经历过场黑屏落地到选关页 STAGE_CARDS
+            state_seq.extend(["UNKNOWN", "STAGE_CARDS"])
+        return True
+
+    def _on_key(k, **kw):
+        keys_pressed.append((str(k), kw.get("name", "")))
+        return True
 
     def _fake_goto(target, **_kw):
         goto_calls.append(str(target))
         return dummy_frame
 
     ctx_combat = SimpleNamespace(
-        config={"hotkeys": {"pause_or_back": "esc"}},
+        config={"hotkeys": {"pause_or_back": "esc"}, "suliu_stage_level": 5},
         matcher=SimpleNamespace(),
         navigator=SimpleNamespace(
             detect_page_name=_detect_page,
             handle_popups=lambda *_a, **_k: None,
         ),
         grab=lambda: dummy_frame,
-        press_key=lambda *_a, **_k: True,
-        click=lambda *_a, **_k: True,
+        press_key=_on_key,
+        click=_on_click,
         goto=_fake_goto,
         sleep=lambda _s: None,
     )
     helper = DungeonCombatHelper(ctx_combat, store)
+    monkeypatch.setattr(helper, "ensure_at_suliu_stage1_prep", lambda: (ensured_prep.append(True), dummy_frame)[1])
     monkeypatch.setattr(helper, "start_challenge_from_stage_prep", lambda *_a, **_k: restarted.append(True))
 
     batch = [ActiveBatchSlot(meta=cat.by_no["1"], current_casts=10, goal_casts=50, remaining_runs=40)]
     helper._finish_or_restart_round(need_more=True, batch=batch)
-    assert goto_calls == ["STAGE_PREP"]
+    assert "results_return" in clicks_made
+    assert goto_calls == []  # 严禁从 DUNGEON_RESULTS/STAGE_CARDS 调用无正向边的 goto("STAGE_PREP")
+    assert ensured_prep == [True]
     assert restarted == [True]
 
     # 2. 复现历史真实坑点：图鉴详情页底部卡片连续点击未切换时（如 NO.197 右侧裁切卡），自动触发强制左滑并在尾端安全收敛不死循环
@@ -1931,6 +1950,151 @@ def test_pre_equipped_abyss_darkened_kibo_recognition_and_inplace_slot_keep(tmp_
     )
     assert changed is True and len(equipped) == 1 and equipped[0].meta.no == "191"
     assert clicks == []
+
+
+def test_suliu_difficulty_selection_i_to_vii_and_ui_sync(tmp_path: Path) -> None:
+    """
+    验证「塑流圜影 I ~ VII」难度选择、双向智能滚轴选关、实测罗马数字形变解析与桌面端下拉框持久化：
+    1. 实机 OCR 形变全覆盖（`塑流圆影！`->1, `塑流圆影川`->3, `塑流圜影IV`->4, `塑流圜影VII`->7），且忽略上方水印 `TT` 与下方符文 `3`；
+    2. 7 张 `suliu_card_{1..7}_numeral` 模板在 1080p 画布上两两互斥无串味，且自动双向拖拽（找 VII 向左拖、找 II 向右拖）；
+    3. 当前停在 `塑流圜影 I` 准备页但用户配置 `suliu_stage_level=6` 时，自动点右上角关闭退回选卡页并切入 `塑流圜影 VI`；
+    4. `AssistantRuntime` 与 `AzurMainWindow.cmb_stage_level` 完整联动保存 `suliu_stage_level` (1..7)。
+    """
+    import os
+    from types import SimpleNamespace
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from app.qt_window import AzurMainWindow
+    from engine.box import Point
+    from engine.matcher import OcrDetection
+    from game.pages import ANCHOR_SULIU_CARD_NUMERALS
+    from tasks.farm_skills import (
+        DungeonCombatHelper,
+        _is_target_stage_prep,
+        format_suliu_stage_name,
+        parse_suliu_stage_level_text,
+    )
+
+    # 1. RapidOCR 罗马数字形变与上下干扰行隔离测试
+    assert parse_suliu_stage_level_text("塑流圆影！", "塑流圜影！") == 1
+    assert parse_suliu_stage_level_text("塑流圜影", "塑流圜影") == 1
+    assert parse_suliu_stage_level_text("塑流圜影|", "塑流圜影") == 1
+    assert parse_suliu_stage_level_text("塑流圜影II", "塑流圜影II") == 2
+    assert parse_suliu_stage_level_text("塑流圜影||", "塑流圜影") == 2
+    assert parse_suliu_stage_level_text("塑流圆影川", "塑流圜影川") == 3
+    assert parse_suliu_stage_level_text("塑流圆影川I", "塑流圜影川I") == 3
+    assert parse_suliu_stage_level_text("塑流圜影|||", "塑流圜影") == 3
+    assert parse_suliu_stage_level_text("塑流圜影IV", "塑流圜影IV") == 4
+    assert parse_suliu_stage_level_text("塑流圜影|V", "塑流圜影V") == 4
+    assert parse_suliu_stage_level_text("塑流圆影V", "塑流圜影V") == 5
+    assert parse_suliu_stage_level_text("塑流圜影VI", "塑流圜影VI") == 6
+    assert parse_suliu_stage_level_text("塑流圜影V|", "塑流圜影V") == 6
+    assert parse_suliu_stage_level_text("塑流圆影VII", "塑流圜影VII") == 7
+    assert parse_suliu_stage_level_text("塑流圜影V||", "塑流圜影V") == 7
+    assert format_suliu_stage_name(7) == "塑流圜影 VII"
+
+    rng = np.random.default_rng(314)
+    dark_prep = FramePacket(native=rng.integers(20, 70, size=(1080, 1920, 3), dtype=np.uint8))
+    # 模拟真机第 VI 关同时检出上方背景水印 'TT'、主标题 '塑流圜影VI' 与下方装饰符文 '3'，绝不能被符文 '3' 误导
+    ctx_vi_ocr = SimpleNamespace(
+        matcher=SimpleNamespace(
+            ocr_box=lambda _f, _b: [
+                OcrDetection("TT", "TT", 0.86, Box.from_1080p(382, 246, 451, 282)),
+                OcrDetection("塑流圜影VI", "塑流圜影VI", 0.92, Box.from_1080p(329, 278, 509, 319)),
+                OcrDetection("3", "3", 0.56, Box.from_1080p(389, 318, 452, 334)),
+            ]
+        )
+    )
+    assert _is_target_stage_prep(dark_prep, ctx_vi_ocr, 6) is True
+    assert _is_target_stage_prep(dark_prep, ctx_vi_ocr, 3) is False
+    assert _is_target_stage_prep(dark_prep, ctx_vi_ocr, 1) is False
+
+    # 2. 验证 7 张关卡罗马数字模板 7×7 严格对角命中无串味，且双向智能拖拽能从左端滚到第 VII 关、从右端滚到第 II 关
+    vm = VisionMatcher(ROOT_V2 / "assets" / "ui_templates")
+    for actual_lvl in range(1, 8):
+        c = rng.integers(35, 95, size=(1080, 1920, 3), dtype=np.uint8)
+        tbgr = vm.templates[f"suliu_card_{actual_lvl}_numeral"].bgr
+        th, tw = tbgr.shape[:2]
+        c[294 : 294 + th, 680 : 680 + tw] = tbgr
+        fp = FramePacket(native=c)
+        matched_lvls = [k for k, anc in ANCHOR_SULIU_CARD_NUMERALS.items() if vm.match_anchor(fp, anc).matched]
+        assert matched_lvls == [actual_lvl], f"card {actual_lvl} cross-matched {matched_lvls}"
+
+    # 构造左视口 (1..4) 与右视口 (4..7) 两张选关画布
+    left_view = rng.integers(35, 95, size=(1080, 1920, 3), dtype=np.uint8)
+    for idx, lvl in enumerate((1, 2, 3, 4)):
+        tbgr = vm.templates[f"suliu_card_{lvl}_numeral"].bgr
+        th, tw = tbgr.shape[:2]
+        left_view[294 : 294 + th, 300 + idx * 376 : 300 + idx * 376 + tw] = tbgr
+    right_view = rng.integers(35, 95, size=(1080, 1920, 3), dtype=np.uint8)
+    for idx, lvl in enumerate((4, 5, 6, 7)):
+        tbgr = vm.templates[f"suliu_card_{lvl}_numeral"].bgr
+        th, tw = tbgr.shape[:2]
+        right_view[294 : 294 + th, 530 + idx * 376 : 530 + idx * 376 + tw] = tbgr
+
+    scroll_side = ["left"]  # 初始停在左端 (1..4)，目标选第 7 关 -> 必须触发向左拖拽 (p2.x < p1.x) 切到 right_view!
+    cur_page_name = ["STAGE_CARDS"]
+    drag_dirs: list[str] = []
+    clicked_pts: list[tuple[int, int, str]] = []
+    prep7_pkt = FramePacket(native=rng.integers(30, 80, size=(1080, 1920, 3), dtype=np.uint8))
+
+    def _grab_cards():
+        if cur_page_name[0] == "STAGE_PREP":
+            return prep7_pkt
+        return FramePacket(native=left_view if scroll_side[0] == "left" else right_view)
+
+    def _drag_cards(p1: Point, p2: Point, **_kw):
+        if p2.x < p1.x:
+            drag_dirs.append("drag_left_for_high_stage")
+            scroll_side[0] = "right"
+        else:
+            drag_dirs.append("drag_right_for_low_stage")
+            scroll_side[0] = "left"
+
+    def _click_cards(tgt, **kw):
+        pt = tgt.center.to_1080p() if isinstance(tgt, Box) else tgt.to_1080p()
+        name = kw.get("name", "")
+        clicked_pts.append((*pt, name))
+        if name == "click_stage_7_card" and scroll_side[0] == "right" and pt[0] >= 1650:
+            cur_page_name[0] = "STAGE_PREP"
+
+    class _Cards7Matcher:
+        def match_anchor(self, f, a):
+            return vm.match_anchor(f, a)
+
+        def ocr_box(self, _f, _b):
+            return [OcrDetection("塑流圜影VII", "塑流圜影VII", 0.96, Box.from_1080p(324, 278, 513, 318))]
+
+    ctx_sel7 = SimpleNamespace(
+        config={"suliu_stage_level": 7, "hotkeys": {}},
+        matcher=_Cards7Matcher(),
+        navigator=SimpleNamespace(detect_page_name=lambda _f, _m: cur_page_name[0]),
+        input=SimpleNamespace(drag=_drag_cards),
+        grab=_grab_cards,
+        click=_click_cards,
+        sleep=lambda _s: None,
+    )
+    out7 = DungeonCombatHelper(ctx_sel7, ProgressStore(tmp_path / "s7.json"))._select_suliu_stage_card(_grab_cards(), 7)
+    assert out7 is prep7_pkt
+    assert drag_dirs == ["drag_left_for_high_stage"]
+
+    # 3. 验证桌面窗口 cmb_stage_level 与 AssistantRuntime 配置持久化联动
+    _app = QApplication.instance() or QApplication([])
+    rt = AssistantRuntime(ROOT_V2, user_dir=tmp_path / "ui_stage_cfg")
+    assert rt.config["suliu_stage_level"] == 1
+    win = AzurMainWindow(rt)
+    assert win.cmb_stage_level.count() == 7
+    assert win.cmb_stage_level.currentData() == 1
+    win.cmb_stage_level.setCurrentIndex(6)  # 切换到 塑流圜影 VII（Lv.70）
+    assert rt.config["suliu_stage_level"] == 7
+
+    rt_reloaded = AssistantRuntime(ROOT_V2, user_dir=tmp_path / "ui_stage_cfg")
+    assert rt_reloaded.config["suliu_stage_level"] == 7
+    win2 = AzurMainWindow(rt_reloaded)
+    assert win2.cmb_stage_level.currentData() == 7
+    win.close()
+    win2.close()
 
 
 

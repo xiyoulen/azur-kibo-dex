@@ -288,6 +288,17 @@
     <div class="card">
       <div class="card-title"><span>运行策略设置</span></div>
       <div class="form-grid">
+        <label style="grid-column: span 2;">关卡难度（塑流圜影）
+          <select id="cfgStageLevel" onchange="saveCfg()">
+            <option value="1">塑流圜影 I（Lv.40 · 默认）</option>
+            <option value="2">塑流圜影 II（Lv.45）</option>
+            <option value="3">塑流圜影 III（Lv.50）</option>
+            <option value="4">塑流圜影 IV（Lv.55）</option>
+            <option value="5">塑流圜影 V（Lv.60）</option>
+            <option value="6">塑流圜影 VI（Lv.65）</option>
+            <option value="7">塑流圜影 VII（Lv.70）</option>
+          </select>
+        </label>
         <label>目标释放次数
           <select id="cfgTarget" onchange="saveCfg()">
             <option value="50">50 次（满档）</option>
@@ -424,6 +435,7 @@ async function pollStatus() {
     document.getElementById('btnStop').disabled = !d.running;
 
     if (!cfgLoaded) {
+      document.getElementById('cfgStageLevel').value = String(d.config.suliu_stage_level || 1);
       document.getElementById('cfgTarget').value = String(d.config.target_skill_casts || 50);
       document.getElementById('cfgPreset').value = String(d.config.team_preset_number || 10);
       document.getElementById('cfgMode').value = d.config.input_mode || 'foreground';
@@ -448,6 +460,7 @@ async function pollStatus() {
 
 async function saveCfg() {
   const payload = {
+    suliu_stage_level: Number(document.getElementById('cfgStageLevel').value) || 1,
     target_skill_casts: Number(document.getElementById('cfgTarget').value),
     team_preset_number: Number(document.getElementById('cfgPreset').value),
     input_mode: document.getElementById('cfgMode').value,

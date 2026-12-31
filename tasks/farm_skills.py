@@ -36,16 +36,20 @@ from game.kibo_matcher import (
     STAGE_PREP_TOP_GRID,
 )
 from game.pages import (
+    ANCHOR_DUNGEON_RESULTS_RETURN,
     ANCHOR_SULIU_CARD1_LABEL,
     ANCHOR_SULIU_CARD1_NUMERAL,
+    ANCHOR_SULIU_CARD_NUMERALS,
     BTN_PAUSE_EXIT,
     BTN_PAUSE_RETRY,
     BTN_STAGE_BOX_NEXT,
     BTN_STAGE_BOX_PREV,
     BTN_STAGE_PREP_CHALLENGE,
     BTN_TOP_RIGHT_CLOSE,
+    SULIU_STAGE_ROMANS,
     build_commission_tab_switch,
     build_stage_prep_names_switch,
+    detect_suliu_prep_stage_level_1080,
     is_dungeon_combat_active_fast,
     is_flying_mount_hud,
     is_kibo_skill_q_ready,
@@ -68,22 +72,91 @@ DUNGEON_BRANCH = "塑流圜影"
 DUNGEON_STAGE = "塑流圜影 I"
 
 
-def _is_target_stage_prep_1(frame: FramePacket, ctx: TaskContext) -> bool:
-    """确认当前 STAGE_PREP 确实是『塑流圜影 I』而非 II..VII。"""
+def normalize_suliu_stage_level(val: object) -> int:
+    """将塑流圜影难度配置安全归一化到 1..7（默认 1 = 塑流圜影 I）。"""
+    try:
+        lvl = int(val)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 1
+    return max(1, min(7, lvl))
+
+
+def format_suliu_stage_name(level: object) -> str:
+    lvl = normalize_suliu_stage_level(level)
+    return f"{DUNGEON_BRANCH} {SULIU_STAGE_ROMANS[lvl]}"
+
+
+def parse_suliu_stage_level_text(raw_text: str, norm_text: str = "") -> Optional[int]:
+    """
+    解析包含『塑流圜影』的单行 OCR 文本对应的难度等级 (1..7)。
+    兼容 RapidOCR 在罗马数字上的全部实测形变：
+    - `I` -> `I` / `|` / `1` / `l` / `!` / `！` / 漏字空后缀
+    - `II` -> `II` / `||` / `11` / `|I` / `I|`
+    - `III` -> `III` / `|||` / `111` / `川` / `川I` / `川|`
+    - `IV` -> `IV` / `|V` / `1V` / `lV` / `!V` / `！V`
+    - `V` -> `V`
+    - `VI` -> `VI` / `V|` / `V1` / `Vl` / `V!` / `V！`
+    - `VII` -> `VII` / `V||` / `V11` / `V|I` / `VI|` / `V川`
+    """
+    trans = str.maketrans("圆寰", "圜圜")
+    cleaned_raw = re.sub(r"[\s·•.。\-—_]", "", raw_text or "").translate(trans)
+    cleaned_norm = re.sub(r"[\s·•.。\-—_]", "", norm_text or "").translate(trans)
+    probe = cleaned_raw if ("塑流" in cleaned_raw or "圜影" in cleaned_raw) else cleaned_norm
+    if "塑流" not in probe and "圜影" not in probe:
+        return None
+
+    m = re.search(r"(?:塑流圜影|圜影|塑流)(.*)$", cleaned_raw)
+    if not m:
+        m = re.search(r"(?:塑流圜影|圜影|塑流)(.*)$", cleaned_norm)
+    suffix = (m.group(1) if m else "").strip()
+    if not suffix:
+        return 1
+
+    up = suffix.upper()
+    # 按最长特征优先匹配，杜绝 VII -> VI -> V 或 III -> II -> I 前缀截断
+    if re.search(r"(?:V(?:II|\|\||11|\|I|I\||1\||\|1|ll|川)|7)", up):
+        return 7
+    if re.search(r"(?:V[I\|1L!！]|6)", up):
+        return 6
+    if re.search(r"(?:[I\|1L!！]V|4)", up):
+        return 4
+    if "V" in up or "5" in up:
+        return 5
+    if re.search(r"(?:III|\|\|\||111|\|\|I|\|II|I\|\||川[I\|1]?|3)", up):
+        return 3
+    if re.search(r"(?:II|\|\||11|\|I|I\||1I|I1|2)", up):
+        return 2
+    if re.fullmatch(r"[I\|1L!！]?", up):
+        return 1
+    return None
+
+
+def _read_stage_prep_suliu_level(frame: FramePacket, ctx: TaskContext) -> Optional[int]:
+    """读取当前 STAGE_PREP 关卡难度 (1..7)：优先走 0.4ms 零 OCR 白字笔画模板匹配，未命中时回退单行过滤 OCR。"""
+    tpl_lvl = detect_suliu_prep_stage_level_1080(frame, ctx.matcher)
+    if tpl_lvl is not None:
+        return tpl_lvl
+
+    dets = ctx.matcher.ocr_box(frame, Box.from_1080p(260, 255, 580, 322))
+    # 仅解析本身包含『塑流/圜影』的标题行，绝不拼接标题上方的背景水印 ('TT') 或标题下方的装饰符文 ('3')！
+    for det in dets:
+        lvl = parse_suliu_stage_level_text(det.text, det.normalized_text)
+        if lvl is not None:
+            return lvl
+    return None
+
+
+def _is_target_stage_prep(frame: FramePacket, ctx: TaskContext, target_level: int = 1) -> bool:
+    """确认当前 STAGE_PREP 确实是指定的『塑流圜影 I ~ VII』目标难度。"""
     if is_stage_prep_drawer_open(frame):
         return True
-    dets = ctx.matcher.ocr_box(frame, Box.from_1080p(260, 215, 580, 325))
-    raw_joined = "".join(d.text for d in dets).replace(" ", "")
-    joined = "".join(d.normalized_text for d in dets).replace(" ", "")
-    joined = re.sub(r"[·•.。\-—_]", "", joined).translate(str.maketrans("圆寰", "圜圜"))
-    if "塑流圜影" not in joined:
-        return False
-    # 若包含 II / III / IV / V / VI / VII / || / 11 / 2..7，说明不是第 I 关（注意 normalized_text 会剥掉 '|'，必须检查 raw_joined！）
-    if re.search(r"(?:II|III|IV|VI|VII|\|\||11|[234567V])", raw_joined) or re.search(
-        r"(?:II|III|IV|VI|VII|11|[234567V])", joined
-    ):
-        return False
-    return True
+    lvl = _read_stage_prep_suliu_level(frame, ctx)
+    return lvl == normalize_suliu_stage_level(target_level)
+
+
+def _is_target_stage_prep_1(frame: FramePacket, ctx: TaskContext) -> bool:
+    """兼容旧接口：确认当前 STAGE_PREP 确实是『塑流圜影 I』而非 II..VII。"""
+    return _is_target_stage_prep(frame, ctx, 1)
 
 
 @dataclass
@@ -100,9 +173,58 @@ class DungeonCombatHelper:
     def __init__(self, ctx: TaskContext, store: ProgressStore) -> None:
         self.ctx = ctx
         self.store = store
+        self._warned_results_clear = False
 
-    def ensure_at_suliu_stage1_prep(self) -> FramePacket:
-        """从任意界面精准导航至『日渡尘影 · 塑流圜影 I』关卡准备页 (`STAGE_PREP`)。"""
+    def target_stage_level(self) -> int:
+        return normalize_suliu_stage_level(self.ctx.config.get("suliu_stage_level", 1))
+
+    def target_stage_name(self) -> str:
+        return format_suliu_stage_name(self.target_stage_level())
+
+    def _exit_dungeon_to_outer_menu(self, frame: FramePacket) -> tuple[str, FramePacket]:
+        """
+        从副本战斗 / 暂停 / 胜利结算 (`DUNGEON_RESULTS`) / 挑战失败 (`DUNGEON_DEFEAT`) 安全退回外部选关页或准备页。
+        注意：游戏内点击结算页『返回』或暂停页『退出』实际落地界面为 `STAGE_CARDS`（选关卡片页），
+        此处严禁调用无正向边的 `ctx.goto('STAGE_PREP')`，彻底防止落地 `STAGE_CARDS` 后触发 `fallback_esc` 一路退回大世界挂机！
+        """
+        hk_esc = str(self.ctx.config.get("hotkeys", {}).get("pause_or_back", "esc"))
+        outer_pages = {"STAGE_PREP", "STAGE_CARDS", "RIDU_HUB", "COMMISSION_PAGE", "OVERWORLD"}
+        timer = Timer(75.0, count=12).start()
+        act_cd = Timer(2.2, count=2)
+        defeat_exit_btn = Box.around_1080p(755, 800, 55, 16, name="defeat_exit")
+
+        cur_f = frame
+        while not timer.reached():
+            self.ctx.navigator.handle_popups(
+                self.ctx,
+                cur_f,
+                allow_popups={"dialog_confirm_start", "level_up_modal", "buff_banner"},
+            )
+            p = self.ctx.navigator.detect_page_name(cur_f, self.ctx.matcher)
+            if p in outer_pages:
+                return p, cur_f
+            if act_cd.reached():
+                if p == "DUNGEON_RESULTS":
+                    hit = self.ctx.matcher.match_anchor(cur_f, ANCHOR_DUNGEON_RESULTS_RETURN) if hasattr(self.ctx.matcher, "match_anchor") else None
+                    target_box = ANCHOR_DUNGEON_RESULTS_RETURN.target_box(hit) if hit is not None else ANCHOR_DUNGEON_RESULTS_RETURN.search_box
+                    self.ctx.click(target_box, name="results_return", frame=cur_f, jitter=False, post_delay=0.80)
+                    act_cd.reset()
+                elif p == "DUNGEON_DEFEAT":
+                    self.ctx.click(defeat_exit_btn, name="defeat_exit", frame=cur_f, jitter=False, post_delay=0.80)
+                    act_cd.reset()
+                elif p == "DUNGEON_PAUSE":
+                    self.ctx.click(BTN_PAUSE_EXIT, name="pause_exit_stage", frame=cur_f, jitter=False, post_delay=0.80)
+                    act_cd.reset()
+                elif p in ("DUNGEON_COMBAT", "DUNGEON_PRE_COMBAT"):
+                    self.ctx.press_key(hk_esc, name="open_dungeon_pause_esc", post_delay=0.45)
+                    act_cd.reset()
+            self.ctx.sleep(0.20)
+            cur_f = self.ctx.grab()
+        raise GameStuckError("退出副本返回选关页加载超时。")
+
+    def ensure_at_suliu_stage_prep(self, target_level: Optional[int] = None) -> FramePacket:
+        """从任意界面精准导航至指定难度『日渡尘影 · 塑流圜影 I ~ VII』关卡准备页 (`STAGE_PREP`)。"""
+        lvl = normalize_suliu_stage_level(target_level if target_level is not None else self.target_stage_level())
         frame = self.ctx.grab()
         cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
 
@@ -115,20 +237,15 @@ class DungeonCombatHelper:
                 cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
 
         if cur in ("DUNGEON_COMBAT", "DUNGEON_PRE_COMBAT", "DUNGEON_PAUSE", "DUNGEON_RESULTS", "DUNGEON_DEFEAT"):
-            frame = self.ctx.goto(
-                "STAGE_PREP",
-                timeout_sec=75.0,
-                allow_popups={"dialog_confirm_start", "level_up_modal", "buff_banner"},
-            )
-            cur = "STAGE_PREP"
+            cur, frame = self._exit_dungeon_to_outer_menu(frame)
 
         if cur == "STAGE_PREP":
             if is_stage_prep_drawer_open(frame):
                 self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="close_stage_prep_drawer", frame=frame, jitter=False, post_delay=0.55)
                 frame = self.ctx.grab()
-            if _is_target_stage_prep_1(frame, self.ctx):
+            if _is_target_stage_prep(frame, self.ctx, lvl):
                 return frame
-            # 当前在塑流圜影 II..VII 等其他关卡准备页，退回选卡页重选 I
+            # 当前在其他难度准备页，退回选卡页重选目标难度
             self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="leave_wrong_stage_prep", frame=frame, jitter=False, post_delay=0.80)
             frame = self.ctx.grab()
             cur = self.ctx.navigator.detect_page_name(frame, self.ctx.matcher)
@@ -155,9 +272,13 @@ class DungeonCombatHelper:
             cur = "STAGE_CARDS"
 
         if cur == "STAGE_CARDS":
-            frame = self._select_stage_one_card(frame)
+            frame = self._select_suliu_stage_card(frame, lvl)
 
         return self.ctx.goto("STAGE_PREP", timeout_sec=20.0)
+
+    def ensure_at_suliu_stage1_prep(self) -> FramePacket:
+        """兼容入口：导航至当前配置的『塑流圜影 I ~ VII』关卡准备页。"""
+        return self.ensure_at_suliu_stage_prep()
 
     def start_challenge_from_stage_prep(self, batch: list[ActiveBatchSlot], *, select_preset_num: Optional[int] = None) -> None:
         """在 STAGE_PREP 点击开始挑战并等待进入副本场景（自动确认编队未满提示与增益横幅）。"""
@@ -178,9 +299,10 @@ class DungeonCombatHelper:
             ui_log(f"检测到当前编队共上阵 {active_kibo_count} 组角色与奇波，本轮自动仅刷前 {active_kibo_count} 号位。")
 
         active_display = [s for s in batch if s.remaining_runs > 0] or batch
+        stage_name = self.target_stage_name()
         self.ctx.emit_status(
             "进入副本",
-            f"正在开启「{DUNGEON_STAGE}」挑战（本组 {len(active_display)} 只奇波）...",
+            f"正在开启「{stage_name}」挑战（本组 {len(active_display)} 只奇波）...",
             current_batch=self._serialize_batch(active_display),
         )
 
@@ -320,67 +442,131 @@ class DungeonCombatHelper:
                 click_cd.reset()
             self.ctx.sleep(0.16)
 
-    def _select_stage_one_card(self, frame: FramePacket) -> FramePacket:
-        """在塑流圜影关卡列表页通过 1:1 视觉模板精准点击第 I 关（兼容仅解锁 1~2 关时的居中排布，彻底杜绝罗马数字 I vs II 混淆）。"""
-        timer = Timer(20.0, count=8).start()
+    def _match_stage_card_numeral(self, frame: FramePacket, level: int):
+        anchor = ANCHOR_SULIU_CARD_NUMERALS[level]
+        hit = self.ctx.matcher.match_anchor(frame, anchor)
+        if not hit.matched and level == 1:
+            hit_legacy = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_NUMERAL)
+            if hit_legacy.matched:
+                return hit_legacy
+        return hit
+
+    def _select_suliu_stage_card(self, frame: FramePacket, target_level: int = 1) -> FramePacket:
+        """
+        在塑流圜影关卡列表页 (`STAGE_CARDS`) 通过 1:1 罗马数字模板精准点击目标难度 (`I ~ VII`)：
+        - 含右侧深色背景防粘连且搜索框排除右边缘 `x > 1835` 半截裁切卡片，彻底杜绝 `I/II/III/IV/V/VI/VII` 混淆；
+        - 根据当前屏幕可见卡片编号自动双向滚动（目标偏小向右拖露出 `I..IV`，目标偏大向左拖露出 `IV..VII`）；
+        - 切入 `STAGE_PREP` 后在循环顶部统一复核关卡标题，误入其他难度时自动点右上角关闭退回重选。
+        """
+        lvl = normalize_suliu_stage_level(target_level)
+        stage_name = format_suliu_stage_name(lvl)
+        timer = Timer(22.0, count=9).start()
         click_cd = Timer(1.6, count=2)
-        drag_cd = Timer(2.2, count=3)
+        drag_cd = Timer(2.0, count=3)
         drags = 0
+
         while True:
             frame = self.ctx.grab()
             if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_PREP":
-                if _is_target_stage_prep_1(frame, self.ctx):
+                if _is_target_stage_prep(frame, self.ctx, lvl):
                     return frame
-                # 兼容慢速电脑刚切入 STAGE_PREP 时左上关卡标题晚 1 帧滑入：短暂停留重抓复核一次，确认非第 I 关再点关闭退回
+                # 兼容慢速电脑刚切入 STAGE_PREP 时左上关卡标题晚 1 帧滑入：短暂停留重抓复核一次，确认非目标难度再点关闭退回
                 self.ctx.sleep(0.22)
                 frame = self.ctx.grab()
                 if self.ctx.navigator.detect_page_name(frame, self.ctx.matcher) == "STAGE_PREP":
-                    if _is_target_stage_prep_1(frame, self.ctx):
+                    if _is_target_stage_prep(frame, self.ctx, lvl):
                         return frame
                     self.ctx.click(BTN_TOP_RIGHT_CLOSE, name="leave_wrong_stage_card", frame=frame, jitter=False, post_delay=0.80)
                 continue
 
-            # 1. 优先使用含右侧深色背景防粘连的左上角『I』模板与底部『塑流圜影 I』标签模板（全横向搜索）
-            num_hit = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_NUMERAL)
-            lbl_hit = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_LABEL)
             found_pt: Optional[Point] = None
-            if num_hit.matched:
-                cx, cy = num_hit.box.center.to_1080p()
-                found_pt = Point.from_1080p(cx + 25, min(720, cy + 190), name="suliu_card_1")
-            elif lbl_hit.matched and (drags >= 1 or num_hit.score >= 0.70):
-                cx, cy = lbl_hit.box.center.to_1080p()
-                found_pt = Point.from_1080p(cx, max(260, cy - 240), name="suliu_card_1")
+            target_hit = self._match_stage_card_numeral(frame, lvl)
+            if target_hit.matched:
+                cx, cy = target_hit.box.center.to_1080p()
+                found_pt = Point.from_1080p(cx + 25, min(720, cy + 190), name=f"suliu_card_{lvl}")
+            elif lvl == 1:
+                lbl_hit = self.ctx.matcher.match_anchor(frame, ANCHOR_SULIU_CARD1_LABEL)
+                if lbl_hit.matched and (drags >= 1 or target_hit.score >= 0.70):
+                    cx, cy = lbl_hit.box.center.to_1080p()
+                    found_pt = Point.from_1080p(cx, max(260, cy - 240), name="suliu_card_1")
+
+            visible_hits: dict[int, tuple[int, int]] = {}
+            if found_pt is None:
+                for cand_lvl in range(1, 8):
+                    if cand_lvl == lvl:
+                        continue
+                    h = self._match_stage_card_numeral(frame, cand_lvl)
+                    if h.matched:
+                        visible_hits[cand_lvl] = h.box.center.to_1080p()
+
+                # 若目标编号夹在两张可见卡片之间（如未解锁变暗），直接按实测固定卡距 376.5px 插值定位尝试点击
+                if visible_hits and min(visible_hits) < lvl < max(visible_hits):
+                    ref_lvl = min(visible_hits.keys(), key=lambda k: abs(k - lvl))
+                    ref_cx, _ = visible_hits[ref_lvl]
+                    est_cx = int(round(ref_cx + (lvl - ref_lvl) * 376.5))
+                    if 160 <= est_cx <= 1780:
+                        found_pt = Point.from_1080p(est_cx + 25, 530, name=f"suliu_card_{lvl}_interp")
 
             if found_pt is not None and click_cd.reached():
-                self.ctx.click(found_pt, name="click_stage_1_card", frame=frame, jitter=False, post_delay=0.85)
+                self.ctx.click(found_pt, name=f"click_stage_{lvl}_card", frame=frame, jitter=False, post_delay=0.85)
                 click_cd.reset()
             elif found_pt is None and drags < 3 and drag_cd.reached():
-                # 首次进入若默认停在右侧高阶关卡 (III..VII)，向右拖拽滚轴露出左侧第 I 关
-                self.ctx.input.drag(Point.from_1080p(412, 510), Point.from_1080p(1462, 510), duration=0.34, post_delay=0.55)
+                if visible_hits:
+                    drag_right = lvl < min(visible_hits)
+                else:
+                    drag_right = lvl <= 4
+                if drag_right:
+                    # 向右拖拽滚轴露出左侧低阶关卡 (I..IV)
+                    self.ctx.input.drag(Point.from_1080p(412, 510), Point.from_1080p(1462, 510), duration=0.34, post_delay=0.55)
+                else:
+                    # 向左拖拽滚轴露出右侧高阶关卡 (IV..VII)
+                    self.ctx.input.drag(Point.from_1080p(1462, 510), Point.from_1080p(412, 510), duration=0.34, post_delay=0.55)
                 drags += 1
                 drag_cd.reset()
             elif found_pt is None and drags >= 3 and click_cd.reached():
-                # 已拉到最左端兜底：优先取所有可见『塑流圜影』卡片中最左侧的一张（兼容仅解锁 1~2 关时的居中排布）
-                fallback_pt = Point.from_1080p(380, 530, name="suliu_leftmost_card1")
-                if hasattr(self.ctx.matcher, "ocr_box"):
-                    leftmost_cx: Optional[int] = None
+                fallback_pt: Optional[Point] = None
+                if visible_hits:
+                    ref_lvl = min(visible_hits.keys(), key=lambda k: abs(k - lvl))
+                    ref_cx, _ = visible_hits[ref_lvl]
+                    est_cx = int(round(ref_cx + (lvl - ref_lvl) * 376.5))
+                    if 140 <= est_cx <= 1800:
+                        fallback_pt = Point.from_1080p(est_cx + 25, 530, name=f"suliu_card_{lvl}_edge_interp")
+                if fallback_pt is None and hasattr(self.ctx.matcher, "ocr_box"):
+                    best_x: Optional[int] = None
                     for band in (
-                        Box.from_1080p(160, 660, 1020, 945),
-                        Box.from_1080p(680, 660, 1760, 945),
+                        Box.from_1080p(120, 640, 1080, 945),
+                        Box.from_1080p(720, 640, 1860, 945),
                     ):
                         for det in self.ctx.matcher.ocr_box(frame, band):
-                            norm = "".join(det.normalized_text.split()).translate(str.maketrans("圆寰", "圜圜"))
-                            if det.score >= 0.58 and DUNGEON_BRANCH[:2] in norm:
-                                cx, cy = det.box.center.to_1080p()
-                                if leftmost_cx is None or cx < leftmost_cx:
-                                    leftmost_cx = cx
+                            dx1, _, dx2, _ = det.box.to_1080p()
+                            if dx2 >= 1885:
+                                continue
+                            parsed = parse_suliu_stage_level_text(det.text, det.normalized_text)
+                            cx, cy = det.box.center.to_1080p()
+                            if parsed == lvl:
+                                fallback_pt = Point.from_1080p(cx, max(320, cy - 240), name=f"suliu_card_{lvl}_ocr")
+                                break
+                            if lvl == 1 and det.score >= 0.58 and DUNGEON_BRANCH[:2] in det.normalized_text.translate(str.maketrans("圆寰", "圜圜")):
+                                if best_x is None or cx < best_x:
+                                    best_x = cx
                                     fallback_pt = Point.from_1080p(cx, max(320, cy - 240), name="suliu_leftmost_card1_ocr")
-                self.ctx.click(fallback_pt, frame=frame, jitter=False, post_delay=0.85)
+                        if fallback_pt is not None and fallback_pt.name.endswith("_ocr") and lvl != 1:
+                            break
+                if fallback_pt is None and lvl == 1:
+                    fallback_pt = Point.from_1080p(380, 530, name="suliu_leftmost_card1")
+                elif fallback_pt is None and lvl == 7:
+                    fallback_pt = Point.from_1080p(1740, 530, name="suliu_rightmost_card7")
+                if fallback_pt is not None:
+                    self.ctx.click(fallback_pt, name=f"click_stage_{lvl}_fallback", frame=frame, jitter=False, post_delay=0.85)
                 click_cd.reset()
 
             if timer.reached():
-                raise GameStuckError(f"未能在关卡列表中打开「{DUNGEON_STAGE}」。")
+                raise GameStuckError(f"未能在关卡列表中打开「{stage_name}」，请确认该难度已在游戏内解锁。")
             self.ctx.sleep(0.16)
+
+    def _select_stage_one_card(self, frame: FramePacket) -> FramePacket:
+        """兼容旧入口：在塑流圜影关卡列表页选择第 I 关。"""
+        return self._select_suliu_stage_card(frame, 1)
 
     def _select_stage_preset_drawer(self, preset_num: int) -> None:
         frame = self.ctx.goto("STAGE_PRESET_LIST", timeout_sec=8.0)
@@ -615,19 +801,24 @@ class DungeonCombatHelper:
         select_preset_num: Optional[int],
     ) -> bool:
         if page == "DUNGEON_RESULTS":
-            self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
+            if need_more and not self._warned_results_clear:
+                self._warned_results_clear = True
+                ui_log("本轮小怪已被全部击败触发结算，正在自动返回重新进本（可在「运行参数」调高关卡难度防止秒怪）。")
+            self._exit_dungeon_to_outer_menu(frame)
             if need_more:
+                self.ensure_at_suliu_stage1_prep()
                 self.start_challenge_from_stage_prep(batch, select_preset_num=select_preset_num)
             return True
         if page == "DUNGEON_DEFEAT":
-            btn = (
-                Box.around_1080p(1166, 800, 55, 16, name="defeat_retry")
-                if need_more
-                else Box.around_1080p(755, 800, 55, 16, name="defeat_exit")
-            )
-            self.ctx.click(btn, frame=frame, jitter=False, post_delay=0.80)
-            if not need_more:
-                self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
+            if need_more:
+                self.ctx.click(
+                    Box.around_1080p(1166, 800, 55, 16, name="defeat_retry"),
+                    frame=frame,
+                    jitter=False,
+                    post_delay=0.80,
+                )
+            else:
+                self._exit_dungeon_to_outer_menu(frame)
             return True
         if page == "STAGE_PREP":
             if need_more:
@@ -717,10 +908,10 @@ class DungeonCombatHelper:
                     allow_popups={"dialog_confirm_start", "level_up_modal", "buff_banner"},
                 )
                 p = self.ctx.navigator.detect_page_name(cur_f, self.ctx.matcher)
-                if p in ("STAGE_PREP", "STAGE_CARDS", "RIDU_HUB", "OVERWORLD"):
+                if p in ("STAGE_PREP", "STAGE_CARDS", "RIDU_HUB", "COMMISSION_PAGE", "OVERWORLD"):
                     return
-                if p == "DUNGEON_RESULTS":
-                    self.ctx.goto("STAGE_PREP", timeout_sec=75.0, allow_popups={"level_up_modal", "buff_banner"})
+                if p in ("DUNGEON_RESULTS", "DUNGEON_DEFEAT"):
+                    self._exit_dungeon_to_outer_menu(cur_f)
                     return
                 if p == "DUNGEON_PAUSE" and exit_cd.reached():
                     self.ctx.click(BTN_PAUSE_EXIT, name="pause_exit_stage_retry", frame=cur_f, jitter=False, post_delay=0.80)
@@ -909,7 +1100,9 @@ class SkillFarmTask(NodeTask):
     def run_stage_batch(self) -> NodeOutcome:
         names = "、".join(s.meta.name for s in self.current_batch)
         max_runs = max((s.remaining_runs for s in self.current_batch), default=0)
-        ui_log(f"本组出战就绪（{names}），进入「{DUNGEON_STAGE}」开始刷取（本组最多 {max_runs} 轮）。")
+        stage_name = self.combat.target_stage_name()
+        ui_log(f"本组出战就绪（{names}），进入「{stage_name}」开始刷取（本组最多 {max_runs} 轮）。")
+        self.combat._warned_results_clear = False
         self.combat.start_challenge_from_stage_prep(self.current_batch)
         self.combat.run_combat_rounds(
             self.current_batch,
@@ -1064,11 +1257,12 @@ class SkillFarmTask(NodeTask):
         return cur_page, frame
 
     def _equip_up_to_three_on_stage_prep(self, pending: list[FarmCandidate]) -> list[ActiveBatchSlot]:
-        """直接在『塑流圜影 I』关卡准备页原地装配最多 3 只待刷奇波（零加载黑屏、零预设污染、零家园骑乘锁）。"""
+        """直接在『塑流圜影 I ~ VII』关卡准备页原地装配最多 3 只待刷奇波（零加载黑屏、零预设污染、零家园骑乘锁）。"""
         max_boxes = int(self.ctx.config.get("max_kibo_boxes", 60))
         by_no = {c.meta.no: c for c in pending}
+        stage_name = self.combat.target_stage_name()
 
-        self.ctx.emit_status("原地更换奇波", f"正在「{DUNGEON_STAGE}」准备页装载待刷奇波...")
+        self.ctx.emit_status("原地更换奇波", f"正在「{stage_name}」准备页装载待刷奇波...")
         frame = self.combat.ensure_at_suliu_stage1_prep()
         frame = self._ensure_stage_prep_characters_filled(frame)
 
@@ -1315,7 +1509,9 @@ class SemiAutoTask(NodeTask):
             )
             for i in range(3)
         ]
-        ui_log(f"开始半自动刷取：使用第 {preset_num} 小队进入「{DUNGEON_STAGE}」（目标 {needed} 轮）。")
+        stage_name = self.combat.target_stage_name()
+        ui_log(f"开始半自动刷取：使用第 {preset_num} 小队进入「{stage_name}」（目标 {needed} 轮）。")
+        self.combat._warned_results_clear = False
         self.combat.navigate_and_start_stage(batch, select_preset_num=preset_num)
         self.combat.run_combat_rounds(batch, drop_inactive_slots=True, select_preset_num=preset_num)
         cur_f = self.ctx.grab()

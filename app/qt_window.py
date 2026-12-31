@@ -68,7 +68,7 @@ from engine.capture import DEFAULT_WINDOW_TITLES, WindowCapture, is_process_admi
 from engine.input import HOTKEY_SYNONYMS, VK_MAP, normalize_hotkey_name
 from engine.matcher import read_image_unicode, write_image_unicode
 from game.catalog import KiboMeta, draw_habitat_map, load_basemap, load_habitats
-from game.pages import is_kibo_skill_q_ready
+from game.pages import SULIU_STAGE_ENEMY_LEVELS, SULIU_STAGE_ROMANS, is_kibo_skill_q_ready
 from game.store import ProgressStore
 from tasks.ensure_1080p import check_window_matches_plan
 from tasks.launch_game import detect_game_exe_path, resolve_game_exe_path
@@ -995,7 +995,7 @@ QUICK_GUIDE_ITEMS: tuple[tuple[str, str, str], ...] = (
     (
         "①",
         "使用前准备",
-        "游戏内需已解锁委托「日渡尘影 · 塑流圜影 I」；若改过游戏默认按键，先到左侧「设置与工具 → 游戏快捷键」同步（请保持键鼠模式）。",
+        "游戏内需已解锁委托「日渡尘影 · 塑流圜影 I」（高练度奇波可在「运行参数」调高关卡难度防止秒怪）；若改过默认按键，先到「设置与工具 → 游戏快捷键」同步。",
     ),
     (
         "②",
@@ -1561,20 +1561,31 @@ class AzurMainWindow(QMainWindow):
 
         c_quick, l_quick = self._make_card("运行参数")
         grid = QGridLayout()
-        grid.addWidget(QLabel("目标次数："), 0, 0)
+        grid.addWidget(QLabel("关卡难度："), 0, 0)
+        self.cmb_stage_level = QComboBox()
+        self.cmb_stage_level.setToolTip("奇波练度较高时可选更高难度，防止技能直接秒杀全部小怪触发结算")
+        for lvl in range(1, 8):
+            roman = SULIU_STAGE_ROMANS[lvl]
+            enemy_lv = SULIU_STAGE_ENEMY_LEVELS[lvl]
+            suffix = f"Lv.{enemy_lv} · 默认" if lvl == 1 else f"Lv.{enemy_lv}"
+            self.cmb_stage_level.addItem(f"塑流圜影 {roman}（{suffix}）", lvl)
+        self.cmb_stage_level.currentIndexChanged.connect(self._save_config_from_widgets)
+        grid.addWidget(self.cmb_stage_level, 0, 1)
+
+        grid.addWidget(QLabel("目标次数："), 1, 0)
         self.cmb_target = QComboBox()
         self.cmb_target.addItem("50 次（满档奖励）", 50)
         self.cmb_target.addItem("25 次", 25)
         self.cmb_target.currentIndexChanged.connect(self._save_config_from_widgets)
-        grid.addWidget(self.cmb_target, 0, 1)
+        grid.addWidget(self.cmb_target, 1, 1)
 
-        grid.addWidget(QLabel("组数上限："), 1, 0)
+        grid.addWidget(QLabel("组数上限："), 2, 0)
         self.spn_max_batches = QSpinBox()
         self.spn_max_batches.setRange(0, 99)
         self.spn_max_batches.setSuffix(" 组")
         self.spn_max_batches.setSpecialValueText("不限 (刷完全部)")
         self.spn_max_batches.setValue(0)
-        grid.addWidget(self.spn_max_batches, 1, 1)
+        grid.addWidget(self.spn_max_batches, 2, 1)
         l_quick.addLayout(grid)
         mid_row.addWidget(c_quick, 1)
         lay.addLayout(mid_row)
@@ -1832,6 +1843,8 @@ class AzurMainWindow(QMainWindow):
         cfg = self.runtime.config
         self._updating_widgets = True
         try:
+            stage_lvl = max(1, min(7, int(cfg.get("suliu_stage_level") or 1)))
+            self.cmb_stage_level.setCurrentIndex(stage_lvl - 1)
             tgt = int(cfg.get("target_skill_casts", 50))
             self.cmb_target.setCurrentIndex(0 if tgt == 50 else 1)
             preset = max(1, min(10, int(cfg.get("team_preset_number", 10))))
@@ -2015,6 +2028,7 @@ class AzurMainWindow(QMainWindow):
             be = bs
         self.runtime.update_config(
             {
+                "suliu_stage_level": int(self.cmb_stage_level.currentData() or 1),
                 "target_skill_casts": int(self.cmb_target.currentData()),
                 "team_preset_number": int(self.cmb_preset.currentData()),
                 "ui_theme": str(self.cmb_theme.currentData() or "light"),
@@ -2351,6 +2365,7 @@ class AzurMainWindow(QMainWindow):
             self.btn_clear_cache,
             self.btn_detect_game,
             self.btn_browse_game,
+            self.cmb_stage_level,
         ):
             if b.isEnabled() == busy:
                 b.setEnabled(not busy)

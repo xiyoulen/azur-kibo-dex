@@ -88,6 +88,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "game_exe_path": "",
     "team_preset_number": 10,
     "target_skill_casts": 50,
+    "suliu_stage_level": 1,
     "ui_theme": "light",  # "light" | "dark"
     "guide_dismissed": False,
     "play_sound_on_complete": True,
@@ -198,6 +199,10 @@ class AssistantRuntime:
             except Exception as exc:
                 logger.warning("读取 config.json 失败，使用默认设置: %s", exc)
         cfg["input_mode"] = "foreground"
+        try:
+            cfg["suliu_stage_level"] = max(1, min(7, int(cfg.get("suliu_stage_level") or 1)))
+        except (TypeError, ValueError):
+            cfg["suliu_stage_level"] = 1
         if cfg.get("ui_theme") not in ("light", "dark"):
             cfg["ui_theme"] = "light"
         cfg["auto_set_1080p_in_game"] = True
@@ -226,6 +231,11 @@ class AssistantRuntime:
     def update_config(self, patch: dict[str, Any]) -> dict[str, Any]:
         if "target_skill_casts" in patch and int(patch["target_skill_casts"]) in (25, 50):
             self.config["target_skill_casts"] = int(patch["target_skill_casts"])
+        if "suliu_stage_level" in patch:
+            try:
+                self.config["suliu_stage_level"] = max(1, min(7, int(patch["suliu_stage_level"])))
+            except (TypeError, ValueError):
+                pass
         if "team_preset_number" in patch:
             num = max(1, min(10, int(patch["team_preset_number"])))
             self.config["team_preset_number"] = num
